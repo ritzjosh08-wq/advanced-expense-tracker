@@ -12,7 +12,7 @@ class Expense:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict) -> 'expense':
+    def from_dict(cls, data: dict) -> 'Expense':
         return cls(**data)
 
     def __str__(self) -> str:
