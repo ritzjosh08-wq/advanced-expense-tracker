@@ -1,9 +1,7 @@
 import json
-from math import exp
-import os
 import os
 
-from models import Expense 
+from models import Expense
 
 
 class ExpenseTracker:
@@ -16,39 +14,31 @@ class ExpenseTracker:
             return []
 
         try:
-            with open(self.data_file,"r") as file:
+            with open(self.data_file, "r") as file:
                 data = json.load(file)
                 return [Expense.from_dict(item) for item in data]
-        except json.JSONDecoderError:
-            print("Save file is corrupted. starting fresh.")
+        except json.JSONDecodeError:
+            print("Save file is corrupted. Starting fresh.")
             return []
 
     def save(self) -> None:
         with open(self.data_file, "w") as file:
             json.dump([expense.to_dict() for expense in self.expenses], file, indent=4)
 
-    def add(self,expense: Expense) -> None:
+    def add(self, expense: Expense) -> None:
         self.expenses.append(expense)
         self.save()
 
-    def total(self) -> float:                                  ← keep this one
+    def total(self) -> float:
         return sum(expense.amount for expense in self.expenses)
-    
 
-    def total_by_category(self, category: str) -> dict[str,float]:
+    def total_by_category(self) -> dict[str, float]:
         totals = {}
         for expense in self.expenses:
-            totals[expense.category] = totals.get(expense.category,0) + expense.amount
+            totals[expense.category] = totals.get(expense.category, 0) + expense.amount
         return totals
 
-    def delete(self, index: int) ->Expense:
+    def delete(self, index: int) -> Expense:
         removed = self.expenses.pop(index)
         self.save()
-        return removed 
-    
-    
-        
-
-
-
-
+        return removed
