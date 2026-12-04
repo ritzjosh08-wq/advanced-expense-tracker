@@ -31,13 +31,11 @@ class ExpenseTracker:
         self.expenses.append(expense)
         self.save()
 
-    def total(self) -> float:
-        return sum(expense.amount for expense in self.expenses)
-
     def total(Self) -> float:
-        return sum(expense.amount for expense in self.expenses)
+            return sum(expense.amount for expense in self.expenses)
+    
 
-    def total_by_category(self, category: str) -> float:
+    def total_by_category(self, category: str) -> dict[str,float]:
         totals = {}
         for expense in self.expenses:
             totals[expense.category] = totals.get(expense.category,0) + expense.amount

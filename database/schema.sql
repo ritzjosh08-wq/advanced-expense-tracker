@@ -9,7 +9,7 @@ CREATE TABLE categories (
 
 CREATE TABLE expenses (
     id SERIAL PRIMARY KEY,
-    amount DECIMAL(10,2) NOT NULL,
+    amount DECIMAL(10,2) NOT NULL CHECK (amount> 0),
     category_id INTEGER NOT NULL REFERENCES categories(id),
     note TEXT,
     expense_date DATE NOT NULL DEFAULT CURRENT_DATE,

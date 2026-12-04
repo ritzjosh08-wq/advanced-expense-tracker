@@ -74,7 +74,7 @@ def show_categories(tracker: ExpenseTracker) -> None:
         return
 
     print("\n----- Spending by category -----")
-    for category, amount in sorted(totals.items(), keys=lambda item: item [1], reverse=True):
+    for category, amount in sorted(totals.items(), key=lambda item: item [1], reverse=True):
         print(f"{category:<15} £{amount:.2f}")
 
 def main() -> None:
