@@ -1,5 +1,6 @@
 from datetime import date, datetime
-from decimal import Decimal 
+from decimal import Decimal
+from unicodedata import decimal 
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,6 +29,12 @@ class ExpenseOut(BaseModel):
     created_at: datetime
     category: CategoryOut
 
+class ExpenseUpdate(BaseModel):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+    note: str | None = None
+    expense_date: date | None = None
+    
 
 
     

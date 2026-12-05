@@ -19,13 +19,26 @@ def get_or_create_category(db: Session, name: str) -> Category:
     return category
 
 
-def list_expenses(db: Session) -> list[Expense]:
-    stmt = (
-        select(Expense)
-        .options(selectinload(Expense.category))
-        .order_by(Expense.expense_date.desc(), Expense.id.desc())
-    )
+def list_expenses(
+    db: Session,
+    category: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> list[Expense]:
+    stmt = select(Expense).options(selectinload(Expense.category))
+
+    if category:
+        stmt = stmt.join(Expense.category).where(Category.name == category.strip().title())
+    if start_date:
+        stmt = stmt.where(Expense.expense_date >= start_date)
+    if end_date:
+        stmt = stmt.where(Expense.expense_date <= end_date)
+
+    stmt = stmt.order_by(Expense.expense_date.desc(), Expense.id.desc())
     return list(db.scalars(stmt))
+
+
+
 
 def get_expense(db: Session, expense_id: int) -> Expense | None:
     return db.get(Expense, expense_id)
@@ -52,5 +65,20 @@ def delete_expense(db: Session, expense_id: int) -> bool:
     db.commit()
     return True
 
+def update_expense(db: Session, expense_id: int, data: schemas.ExpenseUpdate) -> Expense | None:
+    expense = db.get(Expense, expense_id)
+    if expense is None:
+        return None
 
+    changes = data.model_dump(exclude_unset=True, exclude_none=True)
+
+    if "category" in changes:
+        expense.category = get_or_create_category(db, changes.pop("category"))
+
+    for field, value in changes.items():
+        setattr(expense, field, value)
+
+    db.commit()
+    db.refresh(expense)
+    return expense
 

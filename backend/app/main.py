@@ -1,4 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import Date
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
@@ -19,8 +20,13 @@ def list_categories(db: Session = Depends(get_db)):
     return crud.list_categories(db)
 
 @app.get("/expenses", response_model=list[schemas.ExpenseOut])
-def list_expenses(db: Session = Depends(get_db)):
-    return crud.list_expenses(db)
+def list_expenses(
+    db: Session = Depends(get_db),
+    category: str | None = None,
+    start_date: Date | None = None,
+    end_date: Date | None = None,
+):
+    return crud.list_expenses(db, category=category, start_date=start_date, end_date=end_date)
 
 @app.get("/expenses/{expense_id}",response_model=schemas.ExpenseOut)
 def get_expense(expense_id: int, db: Session = Depends(get_db)):
@@ -39,3 +45,11 @@ def delete_expenses(expense_id: int, db: Session = Depends(get_db)):
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
     return None
+
+@app.patch("/expenses/{expense_id}",response_model=schemas.ExpenseOut)
+def update_expense(expense_id: int,data: schemas.ExpenseUpdate, db: Session = Depends(get_db)):
+    expense = crud.update_expense(db, expense_id, data)
+    if expense is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    return expense
+    
