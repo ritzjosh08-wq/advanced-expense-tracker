@@ -1,0 +1,41 @@
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app import crud, schemas
+from app.database import get_db
+
+app = FastAPI(
+    title ="Advanced Expense Tracker API",
+    version="0.1.0",
+)
+
+
+@app.get("/")
+def health_check():
+    return {"status": "ok"}
+
+@app.get("/categories", response_model=list[schemas.CategoryOut])
+def list_categories(db: Session = Depends(get_db)):
+    return crud.list_categories(db)
+
+@app.get("/expenses", response_model=list[schemas.ExpenseOut])
+def list_expenses(db: Session = Depends(get_db)):
+    return crud.list_expenses(db)
+
+@app.get("/expenses/{expense_id}",response_model=schemas.ExpenseOut)
+def get_expense(expense_id: int, db: Session = Depends(get_db)):
+    expense = crud.get_expense(db, expense_id)
+    if expense is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    return expense
+
+@app.post("/expenses", response_model=schemas.ExpenseOut, status_code=status.HTTP_201_CREATED)
+def create_expenses(data: schemas.ExpenseCreate, db: Session = Depends(get_db)):
+    return crud.create_expense(db, data)
+
+@app.delete("/expenses/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_expenses(expense_id: int, db: Session = Depends(get_db)):
+    deleted = crud.delete_expense(db, expense_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    return None
