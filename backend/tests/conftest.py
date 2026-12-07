@@ -18,7 +18,7 @@ TestingSessionLocal = sessionmaker(bind=engine)
 
 
 @pytest.fixture
-def client():
+def anon_client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
 
@@ -33,6 +33,25 @@ def client():
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def register_and_login(anon_client):
+    def _register_and_login(email="test@example.com", password="password123"):
+        anon_client.post("/auth/register", json={"email": email, "password": password})
+        response = anon_client.post(
+            "/auth/login", data={"username": email, "password": password}
+        )
+        assert response.status_code == 200, response.text
+        return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+    return _register_and_login
+
+
+@pytest.fixture
+def client(anon_client, register_and_login):
+    anon_client.headers.update(register_and_login())
+    return anon_client
 
 @pytest.fixture
 def make_expense(client):
