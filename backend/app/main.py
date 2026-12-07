@@ -1,5 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, status
-from datetime import Date
+from datetime import date
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
@@ -23,8 +23,8 @@ def list_categories(db: Session = Depends(get_db)):
 def list_expenses(
     db: Session = Depends(get_db),
     category: str | None = None,
-    start_date: Date | None = None,
-    end_date: Date | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ):
     return crud.list_expenses(db, category=category, start_date=start_date, end_date=end_date)
 
