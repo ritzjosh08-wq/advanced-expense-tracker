@@ -35,10 +35,18 @@ def anon_client():
     app.dependency_overrides.clear()
 
 
+PROFILE = {"title": "Mr", "first_name": "Test", "last_name": "User", "occupation": "employee"}
+
+
+def registration(email="test@example.com", password="password123", **overrides):
+    """A complete, valid registration payload."""
+    return {**PROFILE, "email": email, "password": password, **overrides}
+
+
 @pytest.fixture
 def register_and_login(anon_client):
     def _register_and_login(email="test@example.com", password="password123"):
-        anon_client.post("/auth/register", json={"email": email, "password": password})
+        anon_client.post("/auth/register", json=registration(email, password))
         response = anon_client.post(
             "/auth/login", data={"username": email, "password": password}
         )

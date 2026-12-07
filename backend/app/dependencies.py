@@ -21,12 +21,17 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    user_id = decode_access_token(token)
-    if user_id is None:
+    decoded = decode_access_token(token)
+    if decoded is None:
         raise credentials_error
+    user_id, issued_at = decoded
 
     user = db.get(User, user_id)
     if user is None:
+        raise credentials_error
+
+    # A password reset logs out every session that was signed in before it.
+    if user.password_changed_at and issued_at < user.password_changed_at.timestamp():
         raise credentials_error
 
     return user

@@ -25,3 +25,7 @@ export function formatMonth(yearMonth, { long = false } = {}) {
     year: long ? 'numeric' : '2-digit',
   })
 }
+
+export function currentMonth() {
+  return todayISO().slice(0, 7)
+}

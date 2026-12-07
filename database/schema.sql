@@ -1,3 +1,7 @@
+-- Legacy schema, kept for reference. The database is now managed by Alembic:
+--   cd backend && alembic upgrade head
+-- A database built from this file matches migration 0001_initial (see backend/alembic/README).
+
 DROP TABLE IF EXISTS expenses;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS users;

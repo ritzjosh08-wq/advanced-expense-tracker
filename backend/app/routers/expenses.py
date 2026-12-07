@@ -1,9 +1,9 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app import crud, schemas
+from app import crud, importer, schemas
 from app.database import get_db
 from app.dependencies import expense_filters, get_current_user
 from app.models import User
@@ -34,6 +34,32 @@ def export_expenses(
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+MAX_IMPORT_BYTES = 2 * 1024 * 1024
+
+
+@router.post("/import", response_model=schemas.ImportResult)
+async def import_expenses(
+    file: UploadFile = File(description="Bank statement: CSV, PDF, QIF (Quicken/Money) or OFX"),
+    dry_run: bool = Query(default=False, description="Preview the rows without saving them"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Import expenses from a bank statement (CSV, PDF, QIF or OFX).
+
+    Categories come from the file's category column if it has one, otherwise from
+    the auto-categoriser; rows already in the account are skipped.
+    """
+    raw = await file.read(MAX_IMPORT_BYTES + 1)
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 2 MB"
+        )
+    try:
+        return crud.import_expenses(db, current_user.id, raw, dry_run, file.filename)
+    except importer.ImportFileError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err))
 
 
 @router.get("/{expense_id}", response_model=schemas.ExpenseOut)

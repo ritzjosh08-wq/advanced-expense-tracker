@@ -1,14 +1,15 @@
 import csv
 import io
-from datetime import date
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import Select, extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import schemas
-from app.models import Category, Expense, User
-from app.security import hash_password, verify_password
+from app import importer, ml, schemas
+from app.models import Budget, Category, Expense, PasswordResetToken, User
+from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
 
 
 # ---------- Users ----------
@@ -19,7 +20,14 @@ def get_user_by_email(db: Session, email: str) -> User | None:
 
 
 def create_user(db: Session, data: schemas.UserCreate) -> User:
-    user = User(email=data.email.lower(), hashed_password=hash_password(data.password))
+    user = User(
+        email=data.email.lower(),
+        hashed_password=hash_password(data.password),
+        title=data.title,
+        first_name=data.first_name,
+        last_name=data.last_name,
+        occupation=data.occupation,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -30,6 +38,68 @@ def authenticate_user(db: Session, email: str, password: str) -> User | None:
     user = get_user_by_email(db, email)
     if user is None or not verify_password(password, user.hashed_password):
         return None
+    return user
+
+
+# ---------- Password reset ----------
+
+RESET_TOKEN_LIFETIME = timedelta(minutes=30)
+RESET_RESEND_INTERVAL = timedelta(seconds=60)  # one email per minute per account
+
+
+def create_password_reset(db: Session, user: User) -> str | None:
+    """Create a reset token for the user; returns the raw token for the email link.
+
+    Returns None when a link was already sent in the last minute, so the endpoint
+    cannot be used to flood someone's inbox.
+    """
+    now = datetime.now(UTC)
+    recent = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.created_at > now - RESET_RESEND_INTERVAL,
+        )
+    )
+    if recent is not None:
+        return None
+
+    token, token_hash = new_reset_token()
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            created_at=now,
+            expires_at=now + RESET_TOKEN_LIFETIME,
+        )
+    )
+    db.commit()
+    return token
+
+
+def reset_password(db: Session, token: str, new_password: str) -> User | None:
+    """Set a new password if the token is valid, unused and unexpired."""
+    now = datetime.now(UTC)
+    reset = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == hash_reset_token(token),
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+    )
+    if reset is None:
+        return None
+
+    user = db.get(User, reset.user_id)
+    user.hashed_password = hash_password(new_password)
+    user.password_changed_at = now
+    # Using one link invalidates every other outstanding link for this account.
+    for other in db.scalars(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
+        )
+    ):
+        other.used_at = now
+    db.commit()
     return user
 
 
@@ -155,6 +225,213 @@ def export_expenses_csv(db: Session, user_id: int, **filters) -> str:
             [expense.expense_date.isoformat(), expense.category.name, expense.amount, expense.note or ""]
         )
     return output.getvalue()
+
+
+# ---------- CSV import ----------
+
+PREDICTION_THRESHOLD = 0.5  # below this the model's guess is not trusted
+DEFAULT_CATEGORY = "Other"
+
+
+def import_expenses(
+    db: Session, user_id: int, raw: bytes, dry_run: bool, filename: str | None = None
+) -> dict:
+    """Parse a bank export (CSV, PDF, QIF, OFX) and create expenses; dry_run only previews.
+
+    Rows already in the account (same date, amount and note) are skipped, so the
+    same statement can be uploaded twice without creating duplicates.
+    """
+    parsed, skipped = importer.parse_file(raw, filename)
+    model = train_classifier(db, user_id)
+
+    existing = Counter(
+        db.execute(
+            select(Expense.expense_date, Expense.amount, Expense.note).where(
+                Expense.user_id == user_id
+            )
+        ).all()
+    )
+
+    rows = []
+    for item in parsed:
+        key = (item.expense_date, item.amount, item.note)
+        if existing[key] > 0:
+            existing[key] -= 1
+            skipped.append(importer.SkippedRow(item.row, "Already imported"))
+            continue
+
+        if item.category:
+            category, source = item.category.strip().title(), "file"
+        else:
+            predicted, confidence = model.predict(item.note)
+            if predicted and confidence >= PREDICTION_THRESHOLD:
+                category, source = predicted, "predicted"
+            else:
+                category, source = DEFAULT_CATEGORY, "default"
+
+        rows.append(
+            {
+                "row": item.row,
+                "expense_date": item.expense_date,
+                "amount": item.amount,
+                "category": category,
+                "note": item.note,
+                "category_source": source,
+            }
+        )
+
+    if not dry_run and rows:
+        for row in rows:
+            db.add(
+                Expense(
+                    user_id=user_id,
+                    amount=row["amount"],
+                    category=get_or_create_category(db, row["category"]),
+                    note=row["note"],
+                    expense_date=row["expense_date"],
+                )
+            )
+            db.flush()  # so a new category is visible to the next row's lookup
+        db.commit()
+
+    skipped.sort(key=lambda s: s.row)
+    return {
+        "dry_run": dry_run,
+        "imported": 0 if dry_run else len(rows),
+        "rows": rows,
+        "skipped": [{"row": s.row, "reason": s.reason} for s in skipped],
+    }
+
+
+# ---------- ML ----------
+
+TRAINING_LIMIT = 2000  # most recent labelled expenses used to personalise the model
+
+
+def train_classifier(db: Session, user_id: int) -> ml.CategoryClassifier:
+    rows = db.execute(
+        select(Expense.note, Category.name)
+        .join(Expense.category)
+        .where(Expense.user_id == user_id, Expense.note.is_not(None), Expense.note != "")
+        .order_by(Expense.id.desc())
+        .limit(TRAINING_LIMIT)
+    ).all()
+    return ml.CategoryClassifier.train([(note, name) for note, name in rows])
+
+
+def get_category_month_totals(db: Session, user_id: int) -> dict[str, dict[str, Decimal]]:
+    """{category: {"YYYY-MM": total}} for the user's expenses."""
+    year = extract("year", Expense.expense_date)
+    month = extract("month", Expense.expense_date)
+    rows = db.execute(
+        select(Category.name, year, month, func.sum(Expense.amount))
+        .join(Expense.category)
+        .where(Expense.user_id == user_id)
+        .group_by(Category.name, year, month)
+    ).all()
+    result: dict[str, dict[str, Decimal]] = {}
+    for name, y, m, total in rows:
+        result.setdefault(name, {})[f"{int(y)}-{int(m):02d}"] = total
+    return result
+
+
+def update_user(db: Session, user: User, data: schemas.UserUpdate) -> User:
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+# ---------- Budgets ----------
+
+WARNING_THRESHOLD = 80  # percent of the limit at which a budget turns "warning"
+
+
+def list_budgets(db: Session, user_id: int) -> list[Budget]:
+    stmt = (
+        select(Budget)
+        .options(selectinload(Budget.category))
+        .join(Budget.category)
+        .where(Budget.user_id == user_id)
+        .order_by(Category.name)
+    )
+    return list(db.scalars(stmt))
+
+
+def set_budget(db: Session, user_id: int, data: schemas.BudgetIn) -> Budget:
+    """Create the budget for a category, or replace its limit if one exists."""
+    category = get_or_create_category(db, data.category)
+    db.flush()
+    budget = db.scalar(
+        select(Budget).where(Budget.user_id == user_id, Budget.category_id == category.id)
+    )
+    if budget is None:
+        budget = Budget(user_id=user_id, category=category, amount=data.amount)
+        db.add(budget)
+    else:
+        budget.amount = data.amount
+    db.commit()
+    db.refresh(budget)
+    return budget
+
+
+def delete_budget(db: Session, user_id: int, budget_id: int) -> bool:
+    budget = db.scalar(select(Budget).where(Budget.id == budget_id, Budget.user_id == user_id))
+    if budget is None:
+        return False
+    db.delete(budget)
+    db.commit()
+    return True
+
+
+def month_bounds(month: str) -> tuple[date, date]:
+    """'2026-12' -> (2026-12-01, 2026-12-31)."""
+    year, mon = (int(part) for part in month.split("-"))
+    start = date(year, mon, 1)
+    end = date(year + (mon == 12), mon % 12 + 1, 1)
+    return start, date.fromordinal(end.toordinal() - 1)
+
+
+def get_budget_report(db: Session, user_id: int, month: str) -> dict:
+    start, end = month_bounds(month)
+    spent_by_category = dict(
+        db.execute(
+            select(Expense.category_id, func.sum(Expense.amount))
+            .where(
+                Expense.user_id == user_id,
+                Expense.expense_date >= start,
+                Expense.expense_date <= end,
+            )
+            .group_by(Expense.category_id)
+        ).all()
+    )
+
+    rows = []
+    for budget in list_budgets(db, user_id):
+        spent = Decimal(spent_by_category.get(budget.category_id, 0))
+        percentage = round(float(spent / budget.amount * 100), 1)
+        if spent > budget.amount:
+            status = "over"
+        elif percentage >= WARNING_THRESHOLD:
+            status = "warning"
+        else:
+            status = "ok"
+        rows.append(
+            {
+                "budget_id": budget.id,
+                "category": budget.category.name,
+                "limit": budget.amount,
+                "spent": spent,
+                "remaining": budget.amount - spent,
+                "percentage": percentage,
+                "status": status,
+            }
+        )
+    # Most urgent first: over, then warning, then by how much of the limit is used.
+    order = {"over": 0, "warning": 1, "ok": 2}
+    rows.sort(key=lambda row: (order[row["status"]], -row["percentage"]))
+    return {"month": month, "budgets": rows}
 
 
 # ---------- Stats ----------

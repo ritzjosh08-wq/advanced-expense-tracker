@@ -3,11 +3,11 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, categories, expenses, stats
+from app.routers import auth, budgets, categories, expenses, insights, stats
 
 app = FastAPI(
     title="Advanced Expense Tracker API",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 # Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://app.example.com"
@@ -30,6 +30,8 @@ app.include_router(auth.router)
 app.include_router(expenses.router)
 app.include_router(categories.router)
 app.include_router(stats.router)
+app.include_router(budgets.router)
+app.include_router(insights.router)
 
 
 @app.get("/", tags=["Health"])

@@ -1,0 +1,35 @@
+!Type:Bank
+D01/12/2026
+T2,450.00
+PSALARY ACME LTD
+LSalary
+^
+D01/12/2026
+T-650.00
+PLANDLORD RENT DEC
+LRent
+^
+D02/12/2026
+T-34.12
+PTESCO STORES 2041
+LFood:Groceries
+^
+D03/12/2026
+T-8.10
+PTFL TRAVEL CHARGE
+^
+D04/12/2026
+T-10.99
+PNETFLIX.COM
+LEntertainment:Streaming
+^
+D05/12/2026
+T-200.00
+PTransfer to savings
+L[Savings Account]
+^
+D05/12/2026
+T-24.99
+PAMAZON.CO.UK
+MBirthday present
+^

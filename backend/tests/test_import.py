@@ -1,0 +1,267 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app.importer import parse_amount, parse_date
+
+
+def upload(client, text, dry_run=False, name="statement.csv"):
+    return client.post(
+        "/expenses/import",
+        params={"dry_run": dry_run},
+        files={"file": (name, text.encode(), "text/csv")},
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2026-12-01", date(2026, 12, 1)),
+        ("01/12/2026", date(2026, 12, 1)),
+        ("1 Dec 2026", date(2026, 12, 1)),
+        ("2026-12-01 14:03:22", date(2026, 12, 1)),
+        ("nonsense", None),
+    ],
+)
+def test_parse_date(text, expected):
+    assert parse_date(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("12.50", Decimal("12.50")),
+        ("-£1,234.56", Decimal("-1234.56")),
+        ("(4.20)", Decimal("-4.20")),
+        ("abc", None),
+    ],
+)
+def test_parse_amount(text, expected):
+    assert parse_amount(text) == expected
+
+
+def test_import_signed_amounts_skips_income(client):
+    csv_text = (
+        "Date,Description,Amount\n"
+        "01/12/2026,TESCO STORES,-23.40\n"
+        "02/12/2026,SALARY,2000.00\n"
+        "03/12/2026,UBER TRIP,-12.00\n"
+    )
+
+    result = upload(client, csv_text).json()
+
+    assert result["imported"] == 2
+    assert [r["category"] for r in result["rows"]] == ["Food", "Travel"]
+    assert all(r["category_source"] == "predicted" for r in result["rows"])
+    assert result["skipped"] == [{"row": 3, "reason": "Money in (income), not an expense"}]
+    assert len(client.get("/expenses").json()) == 2
+
+
+def test_import_debit_credit_columns_and_category_column(client):
+    csv_text = (
+        "Transaction Date;Payee;Money Out;Money In;Category\n"
+        "2026-12-01;Landlord;650.00;;rent\n"
+        "2026-12-02;Refund;;10.00;\n"
+        "2026-12-03;Mystery shop;5.00;;\n"
+    )
+
+    result = upload(client, csv_text).json()
+
+    assert [(r["category"], r["category_source"]) for r in result["rows"]] == [
+        ("Rent", "file"),
+        ("Other", "default"),
+    ]
+    assert result["skipped"][0]["row"] == 3
+
+
+def test_import_dry_run_saves_nothing(client):
+    result = upload(client, "Date,Amount,Memo\n2026-12-01,9.99,Netflix\n", dry_run=True).json()
+
+    assert result["dry_run"] is True
+    assert result["imported"] == 0
+    assert len(result["rows"]) == 1
+    assert client.get("/expenses").json() == []
+
+
+def test_import_skips_duplicates(client):
+    csv_text = "Date,Amount,Memo\n2026-12-01,9.99,Netflix\n2026-12-01,9.99,Netflix\n"
+    upload(client, csv_text)
+
+    second = upload(client, csv_text + "2026-12-02,3.00,Costa\n").json()
+
+    assert second["imported"] == 1
+    assert [s["reason"] for s in second["skipped"]] == ["Already imported"] * 2
+    assert len(client.get("/expenses").json()) == 3
+
+
+def test_import_reports_bad_rows(client):
+    csv_text = "Date,Amount,Memo\nyesterday,5,Coffee\n2026-12-01,,Coffee\n2026-12-01,0,Coffee\n"
+
+    result = upload(client, csv_text).json()
+
+    assert result["imported"] == 0
+    assert [s["row"] for s in result["skipped"]] == [2, 3, 4]
+
+
+@pytest.mark.parametrize(
+    "csv_text",
+    ["", "Description,Amount\nTesco,5\n", "Date,Description\n2026-12-01,Tesco\n"],
+)
+def test_import_rejects_unusable_files(client, csv_text):
+    assert upload(client, csv_text).status_code == 422
+
+
+def test_import_needs_login(anon_client):
+    assert upload(anon_client, "Date,Amount\n2026-12-01,5\n").status_code == 401
+
+
+# ---------- Other file types ----------
+
+from tests.pdfgen import make_pdf  # noqa: E402
+
+
+def upload_bytes(client, raw, name, dry_run=False):
+    return client.post(
+        "/expenses/import",
+        params={"dry_run": dry_run},
+        files={"file": (name, raw, "application/octet-stream")},
+    )
+
+
+QIF = b"""!Type:Bank
+D01/12/2026
+T2,450.00
+PACME LTD
+LSalary
+^
+D02/12/2026
+T-34.12
+PTESCO STORES
+LFood:Groceries
+^
+D03/12/2026
+T-8.10
+PTFL TRAVEL CHARGE
+^
+D04/12/2026
+T-200.00
+PTransfer to savings
+L[Savings]
+^
+"""
+
+
+def test_import_qif(client):
+    result = upload_bytes(client, QIF, "money-export.qif").json()
+
+    assert [(r["note"], r["category"], r["category_source"]) for r in result["rows"]] == [
+        ("TESCO STORES", "Food", "file"),
+        ("TFL TRAVEL CHARGE", "Travel", "predicted"),
+    ]
+    assert result["rows"][0]["expense_date"] == "2026-12-02"
+    assert [s["reason"] for s in result["skipped"]] == [
+        "Money in (income), not an expense",
+        "Transfer between accounts, not an expense",
+    ]
+
+
+def test_import_mif_is_read_as_qif(client):
+    result = upload_bytes(client, QIF, "export.mif").json()
+
+    assert result["imported"] == 2
+
+
+def test_qif_month_first_dates(client):
+    raw = b"!Type:Bank\nD12/25/2026\nT-10.00\nPGift shop\n^\nD12/01'26\nT-5.00\nPCafe\n^\n"
+
+    result = upload_bytes(client, raw, "quicken.qif").json()
+
+    assert [r["expense_date"] for r in result["rows"]] == ["2026-12-25", "2026-12-01"]
+
+
+def test_import_ofx(client):
+    raw = b"""OFXHEADER:100
+DATA:OFXSGML
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261202120000<TRNAMT>-34.12<NAME>TESCO STORES<MEMO>Card payment
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261201<TRNAMT>2450.00<NAME>ACME LTD
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+"""
+    result = upload_bytes(client, raw, "statement.ofx").json()
+
+    assert [(r["expense_date"], r["note"], r["amount"]) for r in result["rows"]] == [
+        ("2026-12-02", "TESCO STORES - Card payment", "34.12")
+    ]
+    assert len(result["skipped"]) == 1
+
+
+STATEMENT_WITH_COLUMNS = [
+    "Northbank plc                     Current account statement",
+    "Statement period: 1 December 2026 to 31 December 2026",
+    "Date        Description                  Paid out     Paid in     Balance",
+    "            Balance brought forward                                2,000.00",
+    "01 Dec      SALARY ACME LTD                             2,450.00   4,450.00",
+    "01 Dec      LANDLORD RENT DEC              650.00                  3,800.00",
+    "02 Dec      TESCO STORES 2041               34.12                  3,765.88",
+    "            COSTA COFFEE                     3.45                  3,762.43",
+    "06 Dec      REFUND ASOS                                   15.00    3,777.43",
+    "            Balance carried forward                                3,777.43",
+]
+
+
+def test_import_pdf_with_money_in_and_out_columns(client):
+    result = upload_bytes(client, make_pdf(STATEMENT_WITH_COLUMNS), "statement.pdf").json()
+
+    assert [(r["expense_date"], r["note"], r["amount"], r["category"]) for r in result["rows"]] == [
+        ("2026-12-01", "LANDLORD RENT DEC", "650.00", "Rent"),
+        ("2026-12-02", "TESCO STORES 2041", "34.12", "Food"),
+        ("2026-12-02", "COSTA COFFEE", "3.45", "Food"),
+    ]
+    assert [s["reason"] for s in result["skipped"]] == ["Money in (income), not an expense"] * 2
+
+
+def test_import_pdf_uses_balance_when_there_is_one_amount_column(client):
+    lines = [
+        "Date         Details                          Amount      Balance",
+        "Opening balance                                            500.00",
+        "03/12/2026   NETFLIX.COM                       10.99       489.01",
+        "04/12/2026   PAYPAL TRANSFER IN                40.00       529.01",
+        "05/12/2026   AMAZON.CO.UK                      24.99       504.02",
+    ]
+
+    result = upload_bytes(client, make_pdf(lines), "statement.pdf").json()
+
+    assert [r["note"] for r in result["rows"]] == ["NETFLIX.COM", "AMAZON.CO.UK"]
+
+
+def test_import_pdf_with_signed_amounts(client):
+    lines = [
+        "2026-12-03  Uber trip            -12.40",
+        "2026-12-04  Interest              1.20",
+        "2026-12-05  Sainsburys Local     -8.75",
+    ]
+
+    result = upload_bytes(client, make_pdf(lines), "statement.pdf").json()
+
+    assert [r["amount"] for r in result["rows"]] == ["12.40", "8.75"]
+
+
+def test_pdf_without_text_is_rejected(client):
+    response = upload_bytes(client, make_pdf([]), "scan.pdf")
+
+    assert response.status_code == 422
+    assert "Scanned" in response.json()["detail"]
+
+
+def test_fake_pdf_is_rejected(client):
+    response = upload_bytes(client, b"Date,Amount\n2026-12-01,5\n", "statement.pdf")
+
+    assert response.status_code == 422
+
+
+def test_unsupported_file_type(client):
+    response = upload_bytes(client, b"\x89PNG\r\n", "photo.png")
+
+    assert response.status_code == 422
+    assert "Unsupported file type" in response.json()["detail"]

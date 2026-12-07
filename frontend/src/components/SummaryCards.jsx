@@ -10,9 +10,9 @@ export default function SummaryCards({ summary, filtered = false }) {
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       {cards.map((card) => (
-        <div key={card.label} className="rounded-2xl bg-white p-5 shadow-sm">
-          <p className="text-sm text-slate-500">{card.label}</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900">{card.value}</p>
+        <div key={card.label} className="rounded-2xl bg-surface p-5 border border-line">
+          <p className="text-sm text-fg-subtle">{card.label}</p>
+          <p className="mt-1 text-2xl font-semibold text-fg">{card.value}</p>
         </div>
       ))}
     </div>

@@ -1,20 +1,28 @@
 import pytest
 
+from tests.conftest import registration
+
 
 def test_register(anon_client):
     response = anon_client.post(
-        "/auth/register", json={"email": "Ritvik@Example.com", "password": "password123"}
+        "/auth/register",
+        json=registration(
+            "Ritvik@Example.com", title="Dr", first_name=" Ritvik ", occupation="student"
+        ),
     )
 
     assert response.status_code == 201
     data = response.json()
     assert data["email"] == "ritvik@example.com"
+    assert data["title"] == "Dr"
+    assert data["first_name"] == "Ritvik"
+    assert data["occupation"] == "student"
     assert "password" not in data
     assert "hashed_password" not in data
 
 
 def test_register_duplicate_email(anon_client):
-    user = {"email": "ritvik@example.com", "password": "password123"}
+    user = registration("ritvik@example.com")
     anon_client.post("/auth/register", json=user)
 
     response = anon_client.post("/auth/register", json=user)
@@ -25,9 +33,13 @@ def test_register_duplicate_email(anon_client):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"email": "not-an-email", "password": "password123"},
-        {"email": "ritvik@example.com", "password": "short"},
-        {"email": "ritvik@example.com"},
+        registration("not-an-email"),
+        registration(password="short"),
+        registration(title="King"),
+        registration(occupation="pirate"),
+        registration(first_name="   "),
+        {k: v for k, v in registration().items() if k != "last_name"},
+        {"email": "ritvik@example.com", "password": "password123"},
     ],
 )
 def test_register_rejects_invalid_data(anon_client, payload):
@@ -94,3 +106,14 @@ def test_users_only_see_their_own_expenses(client, make_expense, register_and_lo
     assert client.get("/stats/summary", headers=other_user).json()["count"] == 0
 
     assert len(client.get("/expenses").json()) == 1
+
+
+def test_password_may_contain_symbols_numbers_and_spaces(anon_client):
+    password = "Ritvik's £ secret #42!"
+    response = anon_client.post("/auth/register", json=registration(password=password))
+
+    assert response.status_code == 201
+    login = anon_client.post(
+        "/auth/login", data={"username": "test@example.com", "password": password}
+    )
+    assert login.status_code == 200

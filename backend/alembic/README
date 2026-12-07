@@ -1,0 +1,11 @@
+Database migrations (Alembic).
+
+  alembic upgrade head                      # bring the database up to date
+  alembic revision --autogenerate -m "..."  # after changing app/models.py
+  alembic downgrade -1                      # undo the last migration
+
+A database created earlier from database/schema.sql already has the tables of the
+first migration; mark it as such once, then upgrade:
+
+  alembic stamp 0001_initial
+  alembic upgrade head

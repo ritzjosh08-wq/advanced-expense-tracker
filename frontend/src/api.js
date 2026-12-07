@@ -12,7 +12,9 @@ async function request(path, { method = 'GET', body, token, form = false } = {})
   if (token) headers.Authorization = `Bearer ${token}`
 
   let requestBody
-  if (form) {
+  if (body instanceof FormData) {
+    requestBody = body // the browser sets the multipart Content-Type itself
+  } else if (form) {
     requestBody = new URLSearchParams(body)
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -48,8 +50,14 @@ function withQuery(path, filters = {}) {
 }
 
 export const api = {
-  register: (email, password) =>
-    request('/auth/register', { method: 'POST', body: { email, password } }),
+  // profile: { title, first_name, last_name, occupation, email, password }
+  register: (profile) => request('/auth/register', { method: 'POST', body: profile }),
+
+  forgotPassword: (email) =>
+    request('/auth/forgot-password', { method: 'POST', body: { email } }),
+
+  resetPassword: (token, password) =>
+    request('/auth/reset-password', { method: 'POST', body: { token, password } }),
 
   login: (email, password) =>
     request('/auth/login', {
@@ -59,6 +67,8 @@ export const api = {
     }),
 
   getMe: (token) => request('/auth/me', { token }),
+
+  updateMe: (token, changes) => request('/auth/me', { method: 'PATCH', body: changes, token }),
 
   listCategories: () => request('/categories'),
 
@@ -79,6 +89,29 @@ export const api = {
     request(withQuery('/stats/by-category', filters), { token }),
 
   getMonthly: (token, filters) => request(withQuery('/stats/monthly', filters), { token }),
+
+  importFile: (token, file, { dryRun = false } = {}) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request(`/expenses/import?dry_run=${dryRun}`, { method: 'POST', body, token })
+  },
+
+  listBudgets: (token) => request('/budgets', { token }),
+
+  setBudget: (token, category, amount) =>
+    request('/budgets', { method: 'PUT', body: { category, amount }, token }),
+
+  deleteBudget: (token, id) => request(`/budgets/${id}`, { method: 'DELETE', token }),
+
+  getBudgetStatus: (token, month) => request(withQuery('/budgets/status', { month }), { token }),
+
+  categorise: (token, note) => request(withQuery('/ml/categorise', { note }), { token }),
+
+  getForecast: (token) => request('/ml/forecast', { token }),
+
+  getAnomalies: (token, limit = 10) => request(withQuery('/ml/anomalies', { limit }), { token }),
+
+  getSavings: (token) => request('/ml/savings', { token }),
 
   // Downloads the filtered expenses as a CSV file via a temporary object URL.
   exportCsv: async (token, filters) => {

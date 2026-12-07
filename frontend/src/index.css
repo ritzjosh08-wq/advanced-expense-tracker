@@ -1,1 +1,56 @@
 @import "tailwindcss";
+
+@theme {
+  /* Classic book serif for headings and figures; system sans for interface text. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+
+  /* Dark theme: near-black with a navy tint, layered panels, brass accent. */
+  --color-canvas: #070b14;
+  --color-surface: #0f1729;
+  --color-surface-2: #16213a;
+  --color-line: #24314d;
+  --color-line-strong: #33425f;
+  --color-fg: #e8ecf4;
+  --color-fg-muted: #a7b1c5;
+  --color-fg-subtle: #7c879e;
+  --color-accent: #d9b26f;
+  --color-accent-strong: #e8c88f;
+  --color-accent-ink: #1a1408;
+
+  /* Brand colours used by the logo. */
+  --color-ink: #14213d;
+  --color-brass: #b08d57;
+  --color-brass-light: #d8c39c;
+}
+
+:root {
+  color-scheme: dark;
+  background-color: var(--color-canvas);
+  color: var(--color-fg);
+}
+
+/* Depth behind the content: two soft glows and a faint ledger grid. */
+body {
+  min-height: 100vh;
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(60rem 40rem at 0% -10%, rgb(45 98 170 / 0.18), transparent 60%),
+    radial-gradient(50rem 36rem at 110% 110%, rgb(217 178 111 / 0.10), transparent 60%),
+    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgb(217 178 111 / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

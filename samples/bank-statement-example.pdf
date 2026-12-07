@@ -1,0 +1,51 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1515 >>
+stream
+BT /F1 9 Tf 13 TL 40 800 Td
+(Northbank plc                              Current account statement) Tj T*
+(Account: 00-11-22 12345678       Statement period: 1 to 7 December 2026) Tj T*
+() Tj T*
+(Date        Description                       Paid out     Paid in      Balance) Tj T*
+(            Balance brought forward                                     670.55) Tj T*
+(01 Dec      SALARY ACME LTD                               2,450.00     3,120.55) Tj T*
+(01 Dec      LANDLORD RENT DEC                   650.00                 2,470.55) Tj T*
+(02 Dec      TESCO STORES 2041                    34.12                 2,436.43) Tj T*
+(03 Dec      TFL TRAVEL CHARGE                     8.10                 2,428.33) Tj T*
+(            COSTA COFFEE                          3.45                 2,424.88) Tj T*
+(04 Dec      NETFLIX.COM                          10.99                 2,413.89) Tj T*
+(            OCTOPUS ENERGY                       72.00                 2,341.89) Tj T*
+(05 Dec      AMAZON.CO.UK MKTPLACE                24.99                 2,316.90) Tj T*
+(            UBER EATS ORDER                      18.60                 2,298.30) Tj T*
+(06 Dec      REFUND ASOS                                       15.00     2,313.30) Tj T*
+(            SAINSBURYS LOCAL                     12.85                 2,300.45) Tj T*
+(07 Dec      CORNER SHOP 22                        4.20                 2,296.25) Tj T*
+(            Balance carried forward                                   2,296.25) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000336 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1903
+%%EOF
