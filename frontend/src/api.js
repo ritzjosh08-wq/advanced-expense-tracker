@@ -49,5 +49,27 @@ export const api = {
       form: true,
     }),
 
-  getMe: (token) => request('/auth/me', { token }),
+    getMe: (token) => request('/auth/me', { token }),
+
+  listCategories: () => request('/categories'),
+
+  listExpenses: (token, filters = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.append(key, value)
+    }
+    const query = params.toString()
+    return request(`/expenses${query ? `?${query}` : ''}`, { token })
+  },
+
+  createExpense: (token, expense) =>
+    request('/expenses', { method: 'POST', body: expense, token }),
+
+  updateExpense: (token, id, changes) =>
+    request(`/expenses/${id}`, { method: 'PATCH', body: changes, token }),
+
+  deleteExpense: (token, id) =>
+    request(`/expenses/${id}`, { method: 'DELETE', token }),
+
+  getSummary: (token) => request('/stats/summary', { token }),
 }

@@ -1,0 +1,20 @@
+import { formatMoney } from '../utils/format'
+
+export default function SummaryCards({ summary }) {
+  const cards = [
+    { label: 'Total spent', value: formatMoney(summary?.total ?? 0) },
+    { label: 'Expenses', value: summary?.count ?? 0 },
+    { label: 'Average', value: formatMoney(summary?.average ?? 0) },
+  ]
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      {cards.map((card) => (
+        <div key={card.label} className="rounded-2xl bg-white p-5 shadow-sm">
+          <p className="text-sm text-slate-500">{card.label}</p>
+          <p className="mt-1 text-2xl font-semibold text-slate-900">{card.value}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
