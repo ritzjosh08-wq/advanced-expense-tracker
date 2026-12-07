@@ -1,5 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, status
-from sqlalchemy import Date
+from datetime import Date
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
@@ -52,4 +52,17 @@ def update_expense(expense_id: int,data: schemas.ExpenseUpdate, db: Session = De
     if expense is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
     return expense
-    
+
+@app.get("/stats/summary", response_model=schemas.SummaryOut)
+def stats_summary(db: Session = Depends(get_db)):
+    return crud.get_summary(db)
+
+@app.get("/stats/by-category", response_model=list[schemas.CategoryTotal])
+def stats_by_category(db: Session = Depends(get_db)):
+    return crud.get_totals_by_category(db)
+
+@app.get("/stats/monthly", response_model=list[schemas.MonthlyTotal])
+def stats_monthly(db: Session = Depends(get_db)):
+    return crud.get_monthly_totals(db)
+
+

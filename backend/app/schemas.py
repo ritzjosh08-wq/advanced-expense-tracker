@@ -35,6 +35,23 @@ class ExpenseUpdate(BaseModel):
     note: str | None = None
     expense_date: date | None = None
     
+class SummaryOut(BaseModel):
+    total: Decimal
+    count: int
+    average: Decimal
+
+class CategoryTotal(BaseModel):
+    category: str
+    total: Decimal
+    count: int
+    percentage: float
+
+class MonthlyTotal(BaseModel):
+    month: str
+    total: Decimal
+    count: int
+
+
 
 
     

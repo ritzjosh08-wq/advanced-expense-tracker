@@ -1,6 +1,7 @@
 from datetime import date
+from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import schemas
@@ -81,4 +82,45 @@ def update_expense(db: Session, expense_id: int, data: schemas.ExpenseUpdate) ->
     db.commit()
     db.refresh(expense)
     return expense
+
+def get_summary(db: Session) -> dict:
+    total, count = db.execute(
+        select(func.coalesce(func.sum(Expense.amount), 0), func.count(Expense.id))
+    ).one()
+    average = round(Decimal(total) / count, 2) if count else Decimal("0")
+    return {"total": total,"count": count, "average": average}
+
+def get_totals_by_category(db: Session) -> list[dict]:
+    stmt = (
+        select(Category.name, func.sum(Expense.amount), func.count(Expense.id))
+        .select_from(Expense)
+        .join(Expense.category)
+        .group_by(Category.name)
+        .order_by(func.sum(Expense.amount).desc())
+    )
+    rows = db.execute(stmt).all()
+    grand_total = sum(total for _,total, _ in rows)
+
+    return [
+        {
+            "category": name,
+            "total": total,
+            "count": count,
+            "percentage": round(float(total / grand_total * 100), 1) if grand_total else 0.0,
+        }
+        for name, total,count in rows
+    ]
+
+def get_monthly_totals(db: Session) -> list[dict]:
+    year = extract("year", Expense.expense_date)
+    month = extract("month", Expense.expense_date)
+    stmt = (
+        select(year,month, func.sum(Expense.amount), func.count(Expense.id))
+        .group_by(year, month)
+        .order_by(year, month)
+    )
+    return [
+        {"month": f"{int(y)}-{int(m):02d}", "total": total,"count": count}
+        for y, m, total, count in db.execute(stmt).all()
+    ]
 
