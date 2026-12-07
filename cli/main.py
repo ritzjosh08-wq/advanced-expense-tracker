@@ -9,7 +9,7 @@ DATA_FILE = os.path.join(os.path.dirname(__file__),"expenses.json")
 def show_menu():
     print("\n===== Expense tracker =====")
     print("1. Add expense")
-    print("2. view expense")
+    print("2. View expenses")
     print("3. Total spent")
     print("4. Total by category")
     print("5. Delete expense")
@@ -52,7 +52,7 @@ def ask_expense() -> Expense:
 
     return Expense(amount=amount, category=category, note=note, date=date_input)
 
-def view_expenses(tracker: list[Expense]) -> None:
+def view_expenses(tracker: ExpenseTracker) -> None:
     if not tracker.expenses:
         print("No expenses yet.")
         return
@@ -82,7 +82,7 @@ def main() -> None:
 
     while True:
         show_menu()
-        choice = input("Enter your choice (1-5):")
+        choice = input("Enter your choice (1-6): ")
 
         if choice == "1":
             tracker.add(ask_expense())

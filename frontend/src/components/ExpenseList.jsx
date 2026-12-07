@@ -1,10 +1,10 @@
 import { formatDate, formatMoney } from '../utils/format'
 
-export default function ExpenseList({ expenses, onEdit, onDelete }) {
+export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete }) {
   if (expenses.length === 0) {
     return (
       <div className="rounded-2xl bg-white p-8 text-center text-slate-500 shadow-sm">
-        No expenses yet. Add your first one above.
+        {filtered ? 'No expenses match these filters.' : 'No expenses yet. Add your first one above.'}
       </div>
     )
   }
@@ -36,12 +36,14 @@ export default function ExpenseList({ expenses, onEdit, onDelete }) {
               </td>
               <td className="px-5 py-3 text-right whitespace-nowrap">
                 <button
+                  type="button"
                   onClick={() => onEdit(expense)}
                   className="mr-3 text-slate-600 hover:text-slate-900"
                 >
                   Edit
                 </button>
                 <button
+                  type="button"
                   onClick={() => onDelete(expense)}
                   className="text-red-600 hover:text-red-800"
                 >

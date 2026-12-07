@@ -18,3 +18,10 @@ export function formatDate(isoDate) {
 export function todayISO() {
   return new Date().toLocaleDateString('en-CA')
 }
+
+export function formatMonth(yearMonth, { long = false } = {}) {
+  return new Date(`${yearMonth}-01T00:00`).toLocaleDateString('en-GB', {
+    month: long ? 'long' : 'short',
+    year: long ? 'numeric' : '2-digit',
+  })
+}

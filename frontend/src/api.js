@@ -38,6 +38,15 @@ function errorMessage(data) {
   return 'Something went wrong. Please try again.'
 }
 
+function withQuery(path, filters = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.append(key, value)
+  }
+  const query = params.toString()
+  return query ? `${path}?${query}` : path
+}
+
 export const api = {
   register: (email, password) =>
     request('/auth/register', { method: 'POST', body: { email, password } }),
@@ -49,18 +58,11 @@ export const api = {
       form: true,
     }),
 
-    getMe: (token) => request('/auth/me', { token }),
+  getMe: (token) => request('/auth/me', { token }),
 
   listCategories: () => request('/categories'),
 
-  listExpenses: (token, filters = {}) => {
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(filters)) {
-      if (value) params.append(key, value)
-    }
-    const query = params.toString()
-    return request(`/expenses${query ? `?${query}` : ''}`, { token })
-  },
+  listExpenses: (token, filters) => request(withQuery('/expenses', filters), { token }),
 
   createExpense: (token, expense) =>
     request('/expenses', { method: 'POST', body: expense, token }),
@@ -71,5 +73,32 @@ export const api = {
   deleteExpense: (token, id) =>
     request(`/expenses/${id}`, { method: 'DELETE', token }),
 
-  getSummary: (token) => request('/stats/summary', { token }),
+  getSummary: (token, filters) => request(withQuery('/stats/summary', filters), { token }),
+
+  getByCategory: (token, filters) =>
+    request(withQuery('/stats/by-category', filters), { token }),
+
+  getMonthly: (token, filters) => request(withQuery('/stats/monthly', filters), { token }),
+
+  // Downloads the filtered expenses as a CSV file via a temporary object URL.
+  exportCsv: async (token, filters) => {
+    const response = await fetch(`${API_URL}${withQuery('/expenses/export', filters)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) {
+      const data = await response.json().catch(() => null)
+      throw new ApiError(response.status, errorMessage(data))
+    }
+    const disposition = response.headers.get('Content-Disposition') ?? ''
+    const filename = disposition.match(/filename="(.+)"/)?.[1] ?? 'expenses.csv'
+
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  },
 }

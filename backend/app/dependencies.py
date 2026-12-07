@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -28,3 +30,16 @@ def get_current_user(
         raise credentials_error
 
     return user
+
+def expense_filters(
+    category: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict:
+    """Query-string filters shared by the expense list, export and stats endpoints."""
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="start_date must be on or before end_date",
+        )
+    return {"category": category, "start_date": start_date, "end_date": end_date}

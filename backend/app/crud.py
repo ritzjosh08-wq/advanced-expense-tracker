@@ -1,7 +1,9 @@
+import csv
+import io
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import extract, func, select
+from sqlalchemy import Select, extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import schemas
@@ -50,6 +52,28 @@ def get_or_create_category(db: Session, name: str) -> Category:
 # ---------- Expenses ----------
 
 
+def _apply_filters(
+    stmt: Select,
+    user_id: int,
+    category: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> Select:
+    """Restrict a query on Expense to one user and the optional filters."""
+    stmt = stmt.where(Expense.user_id == user_id)
+    if category:
+        stmt = stmt.where(
+            Expense.category_id.in_(
+                select(Category.id).where(Category.name == category.strip().title())
+            )
+        )
+    if start_date:
+        stmt = stmt.where(Expense.expense_date >= start_date)
+    if end_date:
+        stmt = stmt.where(Expense.expense_date <= end_date)
+    return stmt
+
+
 def list_expenses(
     db: Session,
     user_id: int,
@@ -57,19 +81,13 @@ def list_expenses(
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> list[Expense]:
-    stmt = (
-        select(Expense)
-        .options(selectinload(Expense.category))
-        .where(Expense.user_id == user_id)
+    stmt = _apply_filters(
+        select(Expense).options(selectinload(Expense.category)),
+        user_id,
+        category,
+        start_date,
+        end_date,
     )
-
-    if category:
-        stmt = stmt.join(Expense.category).where(Category.name == category.strip().title())
-    if start_date:
-        stmt = stmt.where(Expense.expense_date >= start_date)
-    if end_date:
-        stmt = stmt.where(Expense.expense_date <= end_date)
-
     stmt = stmt.order_by(Expense.expense_date.desc(), Expense.id.desc())
     return list(db.scalars(stmt))
 
@@ -102,7 +120,10 @@ def update_expense(
     if expense is None:
         return None
 
-    changes = data.model_dump(exclude_unset=True, exclude_none=True)
+    changes = data.model_dump(exclude_unset=True)
+    # amount, category and date are required columns: a null for them means "no change".
+    # note is optional, so sending null clears it.
+    changes = {k: v for k, v in changes.items() if v is not None or k == "note"}
 
     if "category" in changes:
         expense.category = get_or_create_category(db, changes.pop("category"))
@@ -125,24 +146,41 @@ def delete_expense(db: Session, user_id: int, expense_id: int) -> bool:
     return True
 
 
+def export_expenses_csv(db: Session, user_id: int, **filters) -> str:
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["date", "category", "amount", "note"])
+    for expense in list_expenses(db, user_id, **filters):
+        writer.writerow(
+            [expense.expense_date.isoformat(), expense.category.name, expense.amount, expense.note or ""]
+        )
+    return output.getvalue()
+
+
 # ---------- Stats ----------
 
 
-def get_summary(db: Session, user_id: int) -> dict:
+def get_summary(db: Session, user_id: int, **filters) -> dict:
     total, count = db.execute(
-        select(func.coalesce(func.sum(Expense.amount), 0), func.count(Expense.id))
-        .where(Expense.user_id == user_id)
+        _apply_filters(
+            select(func.coalesce(func.sum(Expense.amount), 0), func.count(Expense.id)),
+            user_id,
+            **filters,
+        )
     ).one()
     average = round(Decimal(total) / count, 2) if count else Decimal("0")
     return {"total": total, "count": count, "average": average}
 
 
-def get_totals_by_category(db: Session, user_id: int) -> list[dict]:
+def get_totals_by_category(db: Session, user_id: int, **filters) -> list[dict]:
     stmt = (
-        select(Category.name, func.sum(Expense.amount), func.count(Expense.id))
-        .select_from(Expense)
-        .join(Expense.category)
-        .where(Expense.user_id == user_id)
+        _apply_filters(
+            select(Category.name, func.sum(Expense.amount), func.count(Expense.id))
+            .select_from(Expense)
+            .join(Expense.category),
+            user_id,
+            **filters,
+        )
         .group_by(Category.name)
         .order_by(func.sum(Expense.amount).desc())
     )
@@ -160,12 +198,15 @@ def get_totals_by_category(db: Session, user_id: int) -> list[dict]:
     ]
 
 
-def get_monthly_totals(db: Session, user_id: int) -> list[dict]:
+def get_monthly_totals(db: Session, user_id: int, **filters) -> list[dict]:
     year = extract("year", Expense.expense_date)
     month = extract("month", Expense.expense_date)
     stmt = (
-        select(year, month, func.sum(Expense.amount), func.count(Expense.id))
-        .where(Expense.user_id == user_id)
+        _apply_filters(
+            select(year, month, func.sum(Expense.amount), func.count(Expense.id)),
+            user_id,
+            **filters,
+        )
         .group_by(year, month)
         .order_by(year, month)
     )

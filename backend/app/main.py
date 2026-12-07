@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,12 +7,20 @@ from app.routers import auth, categories, expenses, stats
 
 app = FastAPI(
     title="Advanced Expense Tracker API",
-    version="0.2.0",
+    version="1.0.0",
 )
+
+# Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://app.example.com"
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=CORS_ORIGINS,
+    expose_headers=["Content-Disposition"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

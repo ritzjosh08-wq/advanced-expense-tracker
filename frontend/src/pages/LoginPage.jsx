@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router'
 import AuthForm from '../components/AuthForm'
-import { useAuth } from '../AuthContext'
+import { useAuth } from '../auth'
 
 export default function LoginPage() {
   const { login } = useAuth()

@@ -48,6 +48,7 @@ export default function ExpenseFilters({ filters, categories, onChange }) {
 
       {hasFilters && (
         <button
+          type="button"
           onClick={() => onChange({ category: '', start_date: '', end_date: '' })}
           className="rounded-lg border border-slate-300 px-4 py-2 hover:bg-slate-50"
         >

@@ -1,37 +1,42 @@
-import { createContext , useContext, useEffect, useState } from 'react'
-import {api} from './api'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api } from './api'
+import { AuthContext } from './auth'
 
-const AuthContext = createContext(null)
 const TOKEN_KEY = 'expense-tracker-token'
 
-export function AuthProvider({children}) {
-    const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
-    const [user, setUser] = useState(null)
+export function AuthProvider({ children }) {
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
+  const [user, setUser] = useState(null)
 
-    useEffect(() => {
-        if (!token) return
-        api.getMe(token).then(setUser).catch(logout)
-    }, [token])
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY)
+    setToken(null)
+    setUser(null)
+  }, [])
 
-    async function login(email,password) {
-        const data = await api.login(email, password)
-        localStorage.setItem(TOKEN_KEY, data.access_token)
-        setToken(data.access_token)
+  const login = useCallback(async (email, password) => {
+    const data = await api.login(email, password)
+    localStorage.setItem(TOKEN_KEY, data.access_token)
+    setToken(data.access_token)
+  }, [])
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    api
+      .getMe(token)
+      .then((me) => {
+        if (!cancelled) setUser(me)
+      })
+      .catch(() => {
+        if (!cancelled) logout()
+      })
+    return () => {
+      cancelled = true
     }
+  }, [token, logout])
 
-    function logout() {
-        localStorage.removeItem(TOKEN_KEY)
-        setToken(null)
-        setUser(null)
-    }
+  const value = useMemo(() => ({ token, user, login, logout }), [token, user, login, logout])
 
-    return (
-        <AuthContext.Provider value={{token, user, login, logout }}>
-            {children}
-        </AuthContext.Provider>
-    )
-}
-
-export function useAuth() {
-    return useContext(AuthContext)
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

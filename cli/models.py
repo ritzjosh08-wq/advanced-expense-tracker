@@ -16,6 +16,6 @@ class Expense:
         return cls(**data)
 
     def __str__(self) -> str:
-                return f"{self.date} - {self.category} - £{self.amount:.2f} - {self.note}"
+        return f"{self.date} - {self.category} - £{self.amount:.2f} - {self.note}"
     
     

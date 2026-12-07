@@ -1,8 +1,8 @@
 import { formatMoney } from '../utils/format'
 
-export default function SummaryCards({ summary }) {
+export default function SummaryCards({ summary, filtered = false }) {
   const cards = [
-    { label: 'Total spent', value: formatMoney(summary?.total ?? 0) },
+    { label: filtered ? 'Total spent (filtered)' : 'Total spent', value: formatMoney(summary?.total ?? 0) },
     { label: 'Expenses', value: summary?.count ?? 0 },
     { label: 'Average', value: formatMoney(summary?.average ?? 0) },
   ]

@@ -1,11 +1,11 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
 from app.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import expense_filters, get_current_user
 from app.models import User
 
 router = APIRouter(prefix="/expenses", tags=["Expenses"])
@@ -13,14 +13,26 @@ router = APIRouter(prefix="/expenses", tags=["Expenses"])
 
 @router.get("", response_model=list[schemas.ExpenseOut])
 def list_expenses(
-    category: str | None = None,
-    start_date: date | None = None,
-    end_date: date | None = None,
+    filters: dict = Depends(expense_filters),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.list_expenses(
-        db, current_user.id, category=category, start_date=start_date, end_date=end_date
+    return crud.list_expenses(db, current_user.id, **filters)
+
+
+@router.get("/export", response_class=Response)
+def export_expenses(
+    filters: dict = Depends(expense_filters),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download the (optionally filtered) expenses as a CSV file."""
+    csv_text = crud.export_expenses_csv(db, current_user.id, **filters)
+    filename = f"expenses-{date.today().isoformat()}.csv"
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
