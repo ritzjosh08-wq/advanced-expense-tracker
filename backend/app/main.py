@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import categories, expenses,stats
+from app.routers import auth, categories, expenses, stats
 
 app = FastAPI(
-    title="Advanced Expense Traceker API",
+    title="Advanced Expense Tracker API",
     version="0.2.0",
 )
 
@@ -16,6 +16,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(expenses.router)
 app.include_router(categories.router)
 app.include_router(stats.router)
