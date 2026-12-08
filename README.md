@@ -1,5 +1,7 @@
 # Advanced Expense Tracker
 
+[![CI](https://github.com/ritzjosh08-wq/advanced-expense-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ritzjosh08-wq/advanced-expense-tracker/actions/workflows/ci.yml)
+
 A full-stack expense tracker: a **FastAPI + PostgreSQL** REST API with JWT auth, a
 **React + Vite + Tailwind** dashboard, and the original command-line version.
 
