@@ -386,3 +386,141 @@ class SyncResult(BaseModel):
     summary: list[ImportCategorySummary]
     still_loading: bool  # the bank is still sending its history; sync again shortly
     synced_at: datetime
+
+
+# ---------- Markets ----------
+
+Symbol = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9.\-^]{0,19}(:[A-Za-z0-9]{1,15})?$"),
+]
+MarketRange = Literal["1D", "1W", "1M", "6M", "1Y", "5Y"]
+
+
+class MarketStatus(BaseModel):
+    enabled: bool
+    provider: str | None
+
+
+class Quote(BaseModel):
+    symbol: str
+    name: str | None
+    exchange: str | None
+    currency: str
+    price: Decimal | None
+    change: Decimal | None
+    percent_change: Decimal | None
+    open: Decimal | None
+    high: Decimal | None
+    low: Decimal | None
+    previous_close: Decimal | None
+    volume: Decimal | None
+    market_cap: Decimal | None
+    is_market_open: bool
+    as_of: str | None  # the provider's time for the price
+    updated_at: datetime  # when this app fetched it
+    stale: bool  # older than usual: the provider couldn't be reached
+
+
+class MarketIndex(BaseModel):
+    name: str
+    symbol: str  # the ETF that stands in for the index
+    tracks: str
+    quote: Quote | None
+
+
+class SymbolMatch(BaseModel):
+    symbol: str
+    name: str | None
+    exchange: str | None
+    country: str | None
+    currency: str | None
+    type: str | None
+
+
+class PricePoint(BaseModel):
+    time: str
+    close: Decimal
+
+
+class PriceHistory(BaseModel):
+    symbol: str
+    range: MarketRange
+    points: list[PricePoint]
+    updated_at: datetime
+    stale: bool
+
+
+class WatchlistIn(BaseModel):
+    symbol: Symbol
+    name: str | None = Field(default=None, max_length=200)
+
+
+class WatchlistOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    symbol: str
+    name: str | None
+    added_at: datetime
+    quote: Quote | None = None
+
+
+Shares = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=6)]
+
+
+class TradeIn(BaseModel):
+    symbol: Symbol
+    name: str | None = Field(default=None, max_length=200)
+    side: Literal["buy", "sell"]
+    quantity: Shares
+    price: Shares  # per share, in `currency`
+    fees: Annotated[Decimal, Field(ge=0, max_digits=20, decimal_places=6)] = Decimal(0)
+    currency: CurrencyCode
+    trade_date: date
+
+
+class TradeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    symbol: str
+    name: str | None
+    side: str
+    quantity: Decimal
+    price: Decimal
+    fees: Decimal
+    currency: str
+    trade_date: date
+
+
+class Holding(BaseModel):
+    symbol: str
+    name: str | None
+    currency: str
+    quantity: Decimal
+    average_cost: Decimal
+    price: Decimal
+    price_from_quote: bool  # false: no quote, so the last trade price is used
+    stale: bool
+    market_value: Decimal  # in `currency`, like the per-share figures
+    cost: Decimal
+    unrealised: Decimal
+    unrealised_percent: Decimal | None
+    realised: Decimal
+    day_change: Decimal
+    market_value_base: Decimal
+    allocation: Decimal  # percent of the portfolio's value
+
+
+class Portfolio(BaseModel):
+    base_currency: str
+    total_value: Decimal  # all in base_currency
+    total_cost: Decimal
+    unrealised: Decimal
+    unrealised_percent: Decimal | None
+    realised: Decimal
+    day_change: Decimal
+    day_change_percent: Decimal | None
+    holdings: list[Holding]
+    as_of: date

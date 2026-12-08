@@ -1,7 +1,17 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -125,3 +135,45 @@ class BankConnection(Base):
     sync_cursor: Mapped[str | None] = mapped_column(Text)  # where the next sync carries on
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------- Markets ----------
+
+
+class MarketCache(Base):
+    """Provider answers kept for a while, so free-tier rate limits are rarely reached."""
+
+    __tablename__ = "market_cache"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)  # e.g. "quote:AAPL"
+    payload: Mapped[dict] = mapped_column(JSON)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WatchlistItem(Base):
+    __tablename__ = "watchlist_items"
+    __table_args__ = (UniqueConstraint("user_id", "symbol", name="uq_watchlist_user_symbol"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    symbol: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str | None] = mapped_column(String(200))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Trade(Base):
+    """One buy or sell; holdings and profit/loss are worked out from these."""
+
+    __tablename__ = "trades"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    symbol: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str | None] = mapped_column(String(200))
+    side: Mapped[str] = mapped_column(String(4))  # "buy" or "sell"
+    quantity: Mapped[Decimal] = mapped_column(Numeric(20, 6))  # fractional shares allowed
+    price: Mapped[Decimal] = mapped_column(Numeric(20, 6))  # per share, in `currency`
+    fees: Mapped[Decimal] = mapped_column(Numeric(20, 6), server_default="0")
+    currency: Mapped[str] = mapped_column(String(3))
+    trade_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,0 +1,349 @@
+"""Market data: quotes, price history and symbol search behind one swappable interface.
+
+The provider is Twelve Data (free "Basic" plan: US stocks and ETFs, 8 requests a minute,
+800 a day), switched on by TWELVE_DATA_API_KEY. Another provider only needs to implement
+`MarketDataProvider` and be returned by `get_provider()`.
+
+Every answer is cached in the `market_cache` table. A request first uses fresh cached
+data; otherwise it asks the provider, within a per-minute and per-day request budget. If
+the provider is down or the budget is spent, older cached data is served and marked
+`stale`, so the page keeps working with a "last updated" time.
+
+Free plans don't include stock indices, so each index is shown through a US-listed ETF
+that tracks it (or the closest market ETF where none does); the ETF's symbol is returned
+with it so the page can say so.
+"""
+
+import os
+import re
+import threading
+import time
+from collections import deque
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Protocol
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.models import MarketCache
+
+SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-^]{0,19}(:[A-Z0-9]{1,15})?$")
+RANGES = ("1D", "1W", "1M", "6M", "1Y", "5Y")
+
+# (index name, ETF symbol, what the ETF tracks)
+INDICES = [
+    ("FTSE 100", "EWU", "MSCI United Kingdom"),
+    ("S&P 500", "SPY", "S&P 500"),
+    ("NASDAQ", "ONEQ", "Nasdaq Composite"),
+    ("Dow Jones", "DIA", "Dow Jones Industrial Average"),
+    ("NIFTY 50", "INDY", "NIFTY 50"),
+    ("SENSEX", "INDA", "MSCI India"),
+    ("Nikkei 225", "EWJ", "MSCI Japan"),
+    ("DAX", "DAX", "DAX"),
+]
+
+# How long cached answers count as fresh, in seconds.
+QUOTE_TTL = int(os.getenv("MARKET_QUOTE_TTL") or 300)
+SEARCH_TTL = 24 * 3600
+HISTORY_TTL = {"1D": 300, "1W": 1800, "1M": 6 * 3600, "6M": 6 * 3600, "1Y": 12 * 3600, "5Y": 24 * 3600}
+
+
+class MarketError(Exception):
+    """Market data can't be given; the message is shown to the person."""
+
+
+class MarketDisabled(MarketError):
+    pass
+
+
+class SymbolNotFound(MarketError):
+    pass
+
+
+class ProviderError(Exception):
+    """The provider failed or refused (rate limit, outage); cached data may still help."""
+
+
+# ---------- Provider interface ----------
+
+
+class MarketDataProvider(Protocol):
+    name: str
+
+    def quotes(self, symbols: list[str]) -> dict[str, dict | None]:
+        """Quote per symbol (None if the symbol is unknown)."""
+
+    def history(self, symbol: str, range_: str) -> list[dict]:
+        """[{"time": ISO date or datetime, "close": str}], oldest first."""
+
+    def search(self, query: str) -> list[dict]:
+        """[{"symbol", "name", "exchange", "country", "currency", "type"}]."""
+
+
+def _dec(value) -> str | None:
+    """Provider numbers as exact decimal strings (None if missing)."""
+    if value in (None, ""):
+        return None
+    try:
+        return str(Decimal(str(value)))
+    except InvalidOperation:
+        return None
+
+
+class TwelveData:
+    """https://twelvedata.com/docs - quote, time_series and symbol_search."""
+
+    name = "Twelve Data"
+    BASE = "https://api.twelvedata.com"
+    US_EXCHANGES = {"NASDAQ", "NYSE", "NYSE ARCA", "AMEX", "BATS", "CBOE", "OTC"}
+    # range -> (interval, number of points)
+    SERIES = {"1D": ("5min", 79), "1W": ("1h", 40), "1M": ("1day", 23),
+              "6M": ("1day", 128), "1Y": ("1day", 253), "5Y": ("1week", 262)}
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    def _get(self, path: str, params: dict) -> dict:
+        try:
+            with http_client() as client:
+                response = client.get(f"{self.BASE}{path}", params={**params, "apikey": self.api_key})
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise ProviderError("unreachable") from None
+        if response.status_code == 429 or (isinstance(data, dict) and data.get("code") == 429):
+            raise ProviderError("rate limited")
+        if response.status_code >= 500 or (isinstance(data, dict) and data.get("code") in (401, 403, 500)):
+            raise ProviderError(str(data.get("message") if isinstance(data, dict) else response.status_code))
+        return data
+
+    @staticmethod
+    def _error(item: dict) -> bool:
+        return item.get("status") == "error" or "code" in item and "close" not in item
+
+    def _quote(self, item: dict) -> dict:
+        return {
+            "symbol": item.get("symbol"),
+            "name": item.get("name"),
+            "exchange": item.get("exchange"),
+            "currency": (item.get("currency") or "USD").upper(),
+            "price": _dec(item.get("close")),
+            "change": _dec(item.get("change")),
+            "percent_change": _dec(item.get("percent_change")),
+            "open": _dec(item.get("open")),
+            "high": _dec(item.get("high")),
+            "low": _dec(item.get("low")),
+            "previous_close": _dec(item.get("previous_close")),
+            "volume": _dec(item.get("volume")),
+            "market_cap": None,  # not part of the quote endpoint
+            "is_market_open": bool(item.get("is_market_open")),
+            "as_of": item.get("datetime"),
+        }
+
+    def quotes(self, symbols: list[str]) -> dict[str, dict | None]:
+        data = self._get("/quote", {"symbol": ",".join(symbols)})
+        if len(symbols) == 1:
+            data = {symbols[0]: data}
+        result: dict[str, dict | None] = {}
+        for symbol in symbols:
+            item = data.get(symbol)
+            if not isinstance(item, dict) or self._error(item):
+                if isinstance(item, dict) and item.get("code") == 429:
+                    raise ProviderError("rate limited")
+                result[symbol] = None
+                continue
+            quote = self._quote(item)
+            quote["symbol"] = symbol  # keep our form ("VOD:LSE"), not the provider's
+            result[symbol] = quote
+        return result
+
+    def history(self, symbol: str, range_: str) -> list[dict]:
+        interval, points = self.SERIES[range_]
+        data = self._get("/time_series", {"symbol": symbol, "interval": interval,
+                                          "outputsize": points, "order": "asc"})
+        if self._error(data):
+            raise SymbolNotFound(f"No price history for {symbol}.")
+        return [{"time": v["datetime"], "close": _dec(v["close"])}
+                for v in data.get("values", []) if _dec(v.get("close"))]
+
+    def search(self, query: str) -> list[dict]:
+        data = self._get("/symbol_search", {"symbol": query, "outputsize": 20})
+        found = []
+        for item in data.get("data", []):
+            if item.get("instrument_type") not in {"Common Stock", "ETF", "Depositary Receipt"}:
+                continue
+            exchange = item.get("exchange") or ""
+            symbol = item["symbol"] if exchange.upper() in self.US_EXCHANGES else f"{item['symbol']}:{exchange}"
+            found.append({
+                "symbol": symbol.upper(),
+                "name": item.get("instrument_name"),
+                "exchange": exchange,
+                "country": item.get("country"),
+                "currency": (item.get("currency") or "").upper() or None,
+                "type": item.get("instrument_type"),
+            })
+        found.sort(key=lambda r: (r["country"] != "United States",))  # free plan: US first
+        return found[:10]
+
+
+def http_client() -> httpx.Client:
+    """Replaced in tests; no request ever leaves the machine there."""
+    return httpx.Client(timeout=15.0)
+
+
+def get_provider() -> MarketDataProvider | None:
+    key = os.getenv("TWELVE_DATA_API_KEY")
+    return TwelveData(key) if key else None
+
+
+def enabled() -> bool:
+    return get_provider() is not None
+
+
+# ---------- Request budget (the free plan's limits) ----------
+
+
+class Budget:
+    """Requests left this minute and today, per API process."""
+
+    def __init__(self, per_minute: int, per_day: int):
+        self.per_minute, self.per_day = per_minute, per_day
+        self._minute: deque[float] = deque()
+        self._day: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def take(self, wanted: int) -> int:
+        """Reserve up to `wanted` requests; returns how many were granted."""
+        now = time.monotonic()
+        with self._lock:
+            for calls, window in ((self._minute, 60), (self._day, 86400)):
+                while calls and now - calls[0] >= window:
+                    calls.popleft()
+            granted = max(0, min(wanted, self.per_minute - len(self._minute), self.per_day - len(self._day)))
+            for _ in range(granted):
+                self._minute.append(now)
+                self._day.append(now)
+            return granted
+
+
+budget = Budget(int(os.getenv("MARKET_REQUESTS_PER_MINUTE") or 8),
+                int(os.getenv("MARKET_REQUESTS_PER_DAY") or 800))
+
+
+# ---------- Cache ----------
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _cached(db: Session, key: str) -> MarketCache | None:
+    return db.get(MarketCache, key)
+
+
+def _fresh(entry: MarketCache | None, ttl: int) -> bool:
+    if entry is None:
+        return False
+    fetched = entry.fetched_at if entry.fetched_at.tzinfo else entry.fetched_at.replace(tzinfo=UTC)
+    return _now() - fetched < timedelta(seconds=ttl)
+
+
+def _save(db: Session, key: str, payload) -> MarketCache:
+    entry = db.merge(MarketCache(key=key, payload=payload, fetched_at=_now()))
+    db.commit()
+    return entry
+
+
+def _provider() -> MarketDataProvider:
+    provider = get_provider()
+    if provider is None:
+        raise MarketDisabled("Market data isn't set up on this site.")
+    return provider
+
+
+def check_symbol(symbol: str) -> str:
+    symbol = symbol.strip().upper()
+    if not SYMBOL_RE.match(symbol):
+        raise SymbolNotFound(f"{symbol!r} isn't a valid symbol.")
+    return symbol
+
+
+# ---------- What the API uses ----------
+
+
+def _quotes(db: Session, symbols: list[str]) -> tuple[dict[str, dict], set[str]]:
+    """(quotes found, symbols the provider said don't exist)."""
+    provider = _provider()
+    entries = {s: _cached(db, f"quote:{s}") for s in symbols}
+    wanted = [s for s, e in entries.items() if not _fresh(e, QUOTE_TTL)]
+    granted = budget.take(len(wanted)) if wanted else 0
+    unknown: set[str] = set()
+    if granted:
+        try:
+            fetched = provider.quotes(wanted[:granted])
+        except ProviderError:
+            fetched = {}
+        for symbol, found in fetched.items():
+            if found is not None:
+                entries[symbol] = _save(db, f"quote:{symbol}", found)
+            elif entries[symbol] is None:
+                unknown.add(symbol)
+    result = {
+        symbol: {**entry.payload, "updated_at": entry.fetched_at, "stale": not _fresh(entry, QUOTE_TTL)}
+        for symbol, entry in entries.items()
+        if entry is not None
+    }
+    return result, unknown
+
+
+def quotes(db: Session, symbols: list[str]) -> dict[str, dict]:
+    """{symbol: quote + updated_at + stale}; symbols with no data at all are left out."""
+    return _quotes(db, symbols)[0]
+
+
+def quote(db: Session, symbol: str) -> dict:
+    symbol = check_symbol(symbol)
+    found, unknown = _quotes(db, [symbol])
+    if symbol in found:
+        return found[symbol]
+    if symbol in unknown:
+        raise SymbolNotFound(f"No quote for {symbol}.")
+    raise MarketError("Market data is unavailable right now. Try again shortly.")
+
+
+def history(db: Session, symbol: str, range_: str) -> dict:
+    symbol = check_symbol(symbol)
+    if range_ not in RANGES:
+        raise MarketError(f"range must be one of {', '.join(RANGES)}.")
+    provider = _provider()
+    key = f"history:{symbol}:{range_}"
+    entry = _cached(db, key)
+    if not _fresh(entry, HISTORY_TTL[range_]) and budget.take(1):
+        try:
+            entry = _save(db, key, provider.history(symbol, range_))
+        except ProviderError:
+            pass
+    if entry is None:
+        raise MarketError("Price history is unavailable right now. Try again shortly.")
+    return {"symbol": symbol, "range": range_, "points": entry.payload,
+            "updated_at": entry.fetched_at, "stale": not _fresh(entry, HISTORY_TTL[range_])}
+
+
+def search(db: Session, query: str) -> list[dict]:
+    provider = _provider()
+    key = f"search:{query.strip().lower()[:100]}"
+    entry = _cached(db, key)
+    if not _fresh(entry, SEARCH_TTL) and budget.take(1):
+        try:
+            entry = _save(db, key, provider.search(query.strip()))
+        except ProviderError:
+            pass
+    if entry is None:
+        raise MarketError("Search is unavailable right now. Try again shortly.")
+    return entry.payload
+
+
+def indices(db: Session) -> list[dict]:
+    found = quotes(db, [etf for _, etf, _ in INDICES])
+    return [{"name": name, "symbol": etf, "tracks": tracks, "quote": found.get(etf)}
+            for name, etf, tracks in INDICES]
