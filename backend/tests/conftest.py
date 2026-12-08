@@ -1,13 +1,15 @@
 import os
-
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app import exchange
 from app.database import Base, get_db
-from app.main import app 
+from app.main import app
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 if TEST_DATABASE_URL is None or "test" not in TEST_DATABASE_URL:
@@ -76,3 +78,22 @@ def make_expense(client):
         return response.json()
     return _make_expense
 
+
+
+# Units per euro. The dollar was weaker before June 2026, to test historical rates.
+FAKE_RATES = {"EUR": "1", "GBP": "0.85", "USD": "1.10", "JPY": "160", "KWD": "0.33"}
+FAKE_RATES_BEFORE_JUNE = {**FAKE_RATES, "USD": "1.00"}
+
+
+@pytest.fixture(autouse=True)
+def fake_rates(monkeypatch):
+    """Exchange rates without the network; the list records the days downloaded."""
+    downloaded: list[date] = []
+
+    def fetch(day: date) -> dict[str, Decimal]:
+        downloaded.append(day)
+        table = FAKE_RATES_BEFORE_JUNE if day < date(2026, 6, 1) else FAKE_RATES
+        return {code: Decimal(rate) for code, rate in table.items()}
+
+    monkeypatch.setattr(exchange, "fetch_rates", fetch)
+    return downloaded

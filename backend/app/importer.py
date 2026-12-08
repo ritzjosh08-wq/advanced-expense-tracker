@@ -24,12 +24,15 @@ are income (skipped). If every amount is positive, they are all treated as spend
 import csv
 import io
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+
+from app.currencies import is_supported
 
 MAX_ROWS = 5000
 
@@ -45,6 +48,7 @@ NOTE_COLUMNS = {
     "name", "reference", "transaction description", "counter party", "counterparty",
 }
 CATEGORY_COLUMNS = {"category", "type of spending", "spending category"}
+CURRENCY_COLUMNS = {"currency", "ccy", "currency code", "transaction currency"}
 
 # Day-first formats come before month-first ones: this app is UK-centric (£).
 DATE_FORMATS = (
@@ -64,6 +68,7 @@ class ParsedRow:
     amount: Decimal
     note: str | None
     category: str | None
+    currency: str | None = None  # ISO code from a currency column; None: the file's currency
 
 
 @dataclass
@@ -78,7 +83,9 @@ def _normalise(header: str) -> str:
 
 def _find(headers: list[str], names: set[str]) -> int | None:
     for index, header in enumerate(headers):
-        if _normalise(header) in names:
+        # "Amount (USD)" is the amount column; the code itself is read by detect_currency.
+        name = _normalise(header)
+        if name in names or re.sub(r"\s*\([a-z]{3}\)$", "", name) in names:
             return index
     return None
 
@@ -97,12 +104,24 @@ def parse_date(text: str) -> date | None:
     return None
 
 
+_CURRENCY_SIGNS = "£$€¥₹₩₺₽₦₱฿₫₪"
+# A currency code before or after the number: "USD 12.50", "12.50 EUR".
+_CODE_AROUND_NUMBER = re.compile(r"^[A-Za-z]{3}(?=[\s\d(-])|(?<=[\d\s)])[A-Za-z]{3}$")
+
+
 def parse_amount(text: str) -> Decimal | None:
     text = text.strip()
     if not text:
         return None
+    text = _CODE_AROUND_NUMBER.sub(
+        lambda m: "" if is_supported(m.group().upper()) else m.group(), text
+    ).strip()
     negative = text.startswith("(") and text.endswith(")")
-    cleaned = re.sub(r"[£$€,\s()]", "", text)
+    text = re.sub(r"\b(?:US|CA|C|A|NZ|HK|S|MX|R)\$", "$", text)  # "US$12" -> "$12"
+    cleaned = re.sub(rf"[{_CURRENCY_SIGNS}\s()]", "", text)
+    if re.search(r",\d{1,2}(?:CR|DR)?$", cleaned, re.I):
+        cleaned = cleaned.replace(".", "").replace(",", ".")  # "1.234,56": decimal comma
+    cleaned = cleaned.replace(",", "")
     if cleaned.upper().endswith("DR"):
         negative, cleaned = True, cleaned[:-2]
     elif cleaned.upper().endswith("CR"):
@@ -141,6 +160,7 @@ def parse_csv(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
     credit_col = _find(headers, CREDIT_COLUMNS)
     note_col = _find(headers, NOTE_COLUMNS)
     category_col = _find(headers, CATEGORY_COLUMNS)
+    currency_col = _find(headers, CURRENCY_COLUMNS)
 
     if date_col is None:
         raise ImportFileError("No date column found (expected a header such as 'Date').")
@@ -198,13 +218,15 @@ def parse_csv(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
             skipped.append(SkippedRow(line, "Amount is too large"))
             continue
 
+        row_currency = cell(values, currency_col).upper()
         parsed.append(
             ParsedRow(
                 row=line,
                 expense_date=expense_date,
-                amount=amount.quantize(Decimal("0.01")),
+                amount=amount,  # rounded to its currency's decimals later
                 note=cell(values, note_col)[:500] or None,
                 category=cell(values, category_col)[:50] or None,
+                currency=row_currency if is_supported(row_currency) else None,
             )
         )
     return parsed, skipped
@@ -231,7 +253,7 @@ def _expense_row(
         skipped.append(SkippedRow(line, "Amount is too large"))
         return None
     note = re.sub(r"\s+", " ", note or "").strip()[:500] or None
-    return ParsedRow(line, expense_date, amount.quantize(Decimal("0.01")), note, category)
+    return ParsedRow(line, expense_date, amount, note, category)
 
 
 def _check_row_limit(rows: list) -> None:
@@ -367,7 +389,9 @@ def parse_ofx(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
 
 # ---------- PDF bank statements ----------
 
-_MONEY = re.compile(r"(?<![\w.])-?£?\(?\d{1,3}(?:,\d{3})*\.\d{2}\)?(?:\s?(?:CR|DR))?(?![\w.])", re.I)
+_MONEY = re.compile(
+    r"(?<![\w.])-?[£$€¥₹]?\(?\d{1,3}(?:,\d{3})*\.\d{2}\)?(?:\s?(?:CR|DR))?(?![\w.])", re.I
+)
 _PDF_DATE = re.compile(
     r"^\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{2,4})?)\b"
 )
@@ -503,6 +527,57 @@ def parse_pdf(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
         if row:
             parsed.append(row)
     return parsed, skipped
+
+
+# ---------- Currency ----------
+
+# Longest first, so "US$" is not counted as "$" too. ¥ is read as yen and $ as US dollars;
+# the import preview lets the user pick another currency.
+_SYMBOL_CURRENCIES = [
+    ("US$", "USD"), ("CA$", "CAD"), ("NZ$", "NZD"), ("HK$", "HKD"), ("MX$", "MXN"),
+    ("A$", "AUD"), ("C$", "CAD"), ("S$", "SGD"), ("R$", "BRL"),
+    ("£", "GBP"), ("€", "EUR"), ("₹", "INR"), ("₩", "KRW"), ("₺", "TRY"), ("₽", "RUB"),
+    ("₦", "NGN"), ("₱", "PHP"), ("฿", "THB"), ("₫", "VND"), ("₪", "ILS"), ("¥", "JPY"), ("$", "USD"),
+]
+# Explicit statements: OFX <CURDEF>GBP, "Currency: EUR", a header like "Amount (USD)".
+_DECLARED = re.compile(
+    r"<CURDEF>\s*([A-Z]{3})|currency\s*(?:code)?\s*[:=]\s*([A-Z]{3})\b|amount\s*\(([A-Z]{3})\)", re.I
+)
+# A code written next to a number: "EUR 12.50", "12.50 USD".
+_CODE_BY_NUMBER = re.compile(r"\b([A-Z]{3})\s?-?\(?\d|\d\)?\s?([A-Z]{3})\b")
+
+
+def _file_text(raw: bytes, filename: str | None) -> str:
+    if raw[:5] == b"%PDF-" or (filename or "").lower().endswith(".pdf"):
+        try:
+            return _pdf_text(raw)
+        except ImportFileError:
+            return ""
+    try:
+        return decode(raw)
+    except ImportFileError:
+        return ""
+
+
+def detect_currency(raw: bytes, filename: str | None = None) -> str | None:
+    """The currency a statement is in, if the file says or shows it; None if unclear."""
+    text = _file_text(raw, filename)
+    for match in _DECLARED.finditer(text):
+        code = next(group for group in match.groups() if group).upper()
+        if is_supported(code):
+            return code
+
+    votes: Counter[str] = Counter()
+    for match in _CODE_BY_NUMBER.finditer(text):
+        code = match[1] or match[2]
+        if is_supported(code):
+            votes[code] += 1
+    for symbol, code in _SYMBOL_CURRENCIES:
+        votes[code] += text.count(symbol)
+        text = text.replace(symbol, " ")
+    if not votes or votes.most_common(1)[0][1] == 0:
+        return None
+    return votes.most_common(1)[0][0]
 
 
 # ---------- Choosing the reader ----------

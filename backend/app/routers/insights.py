@@ -75,4 +75,5 @@ def savings(db: Session = Depends(get_db), current_user: User = Depends(get_curr
         forecast_result,
         current_user.monthly_income,
         today,
+        current_user.base_currency,
     )

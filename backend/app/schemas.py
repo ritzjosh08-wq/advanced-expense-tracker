@@ -3,7 +3,26 @@ from decimal import Decimal
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+from app.currencies import is_supported
+
+
+def _known_currency(code: str) -> str:
+    if not is_supported(code):
+        raise ValueError(f"'{code}' is not a supported ISO 4217 currency code")
+    return code
+
+
+# "usd" -> "USD"; must be a currency in app.currencies.
+CurrencyCode = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$"),
+    AfterValidator(_known_currency),
+]
+# Up to 4 decimals here; the currency's own limit (0 for JPY, 2 for GBP...) is checked in crud.
+Money = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=4)]
+Rate = Annotated[Decimal, Field(gt=0, max_digits=24, decimal_places=12)]
 
 
 class CategoryOut(BaseModel):
@@ -14,17 +33,23 @@ class CategoryOut(BaseModel):
 
 
 class ExpenseCreate(BaseModel):
-    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    amount: Money  # in `currency`
     category: str = Field(min_length=1, max_length=50)
     note: str | None = None
     expense_date: date | None = None
+    currency: CurrencyCode | None = None  # default: the user's base currency
+    # Base-currency units per unit of `currency`; looked up for the date when left out.
+    exchange_rate: Rate | None = None
 
 
 class ExpenseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    amount: Decimal
+    amount: Decimal  # in the user's base currency
+    original_amount: Decimal
+    currency: str
+    exchange_rate: Decimal
     note: str | None
     expense_date: date
     created_at: datetime
@@ -32,10 +57,12 @@ class ExpenseOut(BaseModel):
 
 
 class ExpenseUpdate(BaseModel):
-    amount: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    amount: Money | None = None  # in `currency` (the expense's current one if not given)
     category: str | None = Field(default=None, min_length=1, max_length=50)
     note: str | None = None
     expense_date: date | None = None
+    currency: CurrencyCode | None = None
+    exchange_rate: Rate | None = None  # left out: looked up again if amount, currency or date change
 
 
 class SummaryOut(BaseModel):
@@ -83,11 +110,14 @@ class UserOut(BaseModel):
     last_name: str | None
     occupation: str | None
     monthly_income: Decimal | None
+    base_currency: str
     created_at: datetime
 
 
 class UserUpdate(BaseModel):
-    monthly_income: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    monthly_income: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    # Changing it converts every expense (at its date's rate), budget and the income.
+    base_currency: CurrencyCode | None = None
 
 
 class ForgotPasswordIn(BaseModel):
@@ -117,7 +147,7 @@ class DemoStatus(BaseModel):
 
 class BudgetIn(BaseModel):
     category: str = Field(min_length=1, max_length=50)
-    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    amount: Money  # in the user's base currency
 
 
 class BudgetOut(BaseModel):
@@ -149,7 +179,9 @@ class BudgetReport(BaseModel):
 class ImportedRow(BaseModel):
     row: int
     expense_date: date
-    amount: Decimal
+    amount: Decimal  # as in the file, in `currency`
+    currency: str
+    base_amount: Decimal  # converted at the rate on expense_date
     category: str
     note: str | None
     category_source: Literal["file", "predicted", "default"]
@@ -163,8 +195,26 @@ class SkippedRow(BaseModel):
 class ImportResult(BaseModel):
     dry_run: bool
     imported: int
+    currency: str  # the file's currency
+    currency_source: Literal["file", "chosen", "default"]  # found in it, picked, or base
     rows: list[ImportedRow]
     skipped: list[SkippedRow]
+
+
+# ---------- Currencies ----------
+
+
+class CurrencyOut(BaseModel):
+    code: str
+    name: str
+    decimals: int
+
+
+class RateOut(BaseModel):
+    source: str
+    target: str
+    date: date
+    rate: Decimal
 
 
 # ---------- ML ----------

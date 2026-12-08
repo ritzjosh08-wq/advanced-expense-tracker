@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -20,8 +20,10 @@ class User(Base):
     first_name: Mapped[str | None] = mapped_column(String(50))
     last_name: Mapped[str | None] = mapped_column(String(50))
     occupation: Mapped[str | None] = mapped_column(String(20))
-    # Take-home pay per month, entered by the user; used for the savings plan.
-    monthly_income: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    # Take-home pay per month in the base currency; used for the savings plan.
+    monthly_income: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Every total, chart, budget and forecast is shown in this currency (ISO 4217 code).
+    base_currency: Mapped[str] = mapped_column(String(3), server_default="GBP")
     # Login tokens issued before this moment are rejected (set on password reset).
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -42,7 +44,14 @@ class Expense(Base):
     __tablename__ = "expenses"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # In the user's base currency, so totals can simply be summed. Numeric without a fixed
+    # scale: each value is rounded to its own currency's decimals (0 for JPY, 3 for KWD).
+    amount: Mapped[Decimal] = mapped_column(Numeric)
+    # What was actually paid: original_amount in currency, converted with exchange_rate
+    # (units of the base currency per unit of currency, on the expense date).
+    original_amount: Mapped[Decimal] = mapped_column(Numeric)
+    currency: Mapped[str] = mapped_column(String(3))
+    exchange_rate: Mapped[Decimal] = mapped_column(Numeric)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     note: Mapped[str | None] = mapped_column(Text)
@@ -62,11 +71,20 @@ class Budget(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric)  # in the user's base currency
 
     category: Mapped["Category"] = relationship()
     user: Mapped["User"] = relationship(back_populates="budgets")
 
+
+class ExchangeRate(Base):
+    """Cached daily rate: units of `currency` per 1 euro on `rate_date`."""
+
+    __tablename__ = "exchange_rates"
+
+    rate_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    currency: Mapped[str] = mapped_column(String(3), primary_key=True)
+    per_euro: Mapped[Decimal] = mapped_column(Numeric)
 
 
 class PasswordResetToken(Base):

@@ -37,13 +37,17 @@ of realistic sample data, with no sign-up needed. You can also register your own
   the forecast (Recharts); click any card for an enlarged detail view with tables and explanations
 - **Design:** frosted-glass panels over a slowly drifting aurora; text meets WCAG AA contrast,
   and the motion stops for people who ask for reduced motion
+- **Every currency:** record expenses in any of the 158 ISO 4217 currencies in circulation.
+  Each one is converted to your base currency at the exchange rate on its own date, and you
+  can switch the base currency at any time (everything is converted again). Imports find the
+  statement's currency themselves
 - **Budgets:** a monthly limit per category, with "close to limit" (80%) and "over budget" alerts
 - **Data science:**
   - *Auto-categorise:* predicts the category from the note while you type and during import
   - *Forecast:* next month's spending from a least-squares trend over recent months
   - *Anomaly detection:* flags expenses far above your usual spending in that category
   - *Savings plan:* income minus forecast, plus category-by-category cut-backs
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 124 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 161 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -218,7 +222,7 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/auth/demo` | `{enabled}`: whether the demo login is available |
 | POST | `/auth/demo` | Log in to the demo account → `{access_token}` (404 when disabled) |
 | GET | `/auth/me` | Current user |
-| PATCH | `/auth/me` | Update your profile (`{monthly_income}`) |
+| PATCH | `/auth/me` | Update your settings (`{monthly_income, base_currency}`); a new base currency converts all your data |
 | POST | `/auth/forgot-password` | `{email}` → emails a reset link if the account exists |
 | POST | `/auth/reset-password` | `{token, password}` → sets a new password |
 | GET | `/categories` | All category names |
@@ -228,7 +232,7 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | POST | `/expenses` | Create (`{amount, category, note?, expense_date?}`) |
 | PATCH | `/expenses/{id}` | Update any of those fields (`note: null` clears the note) |
 | DELETE | `/expenses/{id}` | Delete |
-| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving |
+| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving; `?currency=EUR` sets the file's currency if it isn't found in the file |
 | GET | `/stats/summary` | Total, count and average |
 | GET | `/stats/by-category` | Total, count and share per category |
 | GET | `/stats/monthly` | Total and count per month |
@@ -240,6 +244,8 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/ml/forecast` | Next month's predicted spending |
 | GET | `/ml/anomalies` | Unusually large expenses (`?limit=`, up to 100) |
 | GET | `/ml/savings` | Next month's savings plan |
+| GET | `/currencies` | Every supported currency with its decimal places |
+| GET | `/currencies/rate` | Exchange rate on a day (`?source=EUR&target=GBP&on=2026-12-01`; target defaults to your base currency) |
 
 `/expenses`, `/expenses/export` and every `/stats/*` endpoint accept the same optional
 query filters: `category`, `start_date`, `end_date` (ISO dates, inclusive).
@@ -254,7 +260,7 @@ dependencies, and they retrain on each request (fast at personal-finance data si
   "netflix", …) and learns from your own labelled expenses, which count three times as
   much, so your corrections win. Suggestions under 50% confidence are not used.
 - **Forecast:** a least-squares trend over up to the last 6 complete months (missing months
-  count as £0), extrapolated to next month. With fewer than 3 months it uses the average.
+  count as 0), extrapolated to next month. With fewer than 3 months it uses the average.
   The current month is left out because it is still in progress.
 - **Anomalies:** for each category with at least 5 expenses, an expense is flagged when its
   modified z-score (based on the median and the median absolute deviation, which outliers
@@ -263,6 +269,30 @@ dependencies, and they retrain on each request (fast at personal-finance data si
   pace. Cut-backs compare each category's last two full months with its median month: if you
   have been spending more than usual, getting back to usual is the saving; otherwise flexible
   categories (entertainment, shopping, eating out…) get a 10% trim. Essentials are left alone.
+
+## How currencies work
+
+- **What is stored:** each expense keeps what you actually paid (`original_amount` and
+  `currency`), the `exchange_rate` used, and `amount` in your base currency. Totals, charts,
+  budgets and the forecast all add up `amount`, so they are always in one currency.
+- **Exchange rates:** looked up for the expense's date (future dates use today's) and cached
+  in the `exchange_rates` table, one row per currency per day relative to the euro, so one
+  download covers every pair. Sources need no API key:
+  [fawazahmed0/currency-api](https://github.com/fawazahmed0/exchange-api) (150+ currencies,
+  daily since March 2024) and [Frankfurter](https://frankfurter.dev) (European Central Bank
+  rates for about 30 major currencies, back to 1999). If no rate is available, the API answers
+  503 and you can type the rate yourself.
+- **Precision:** money is `Decimal` throughout, rounded to each currency's own decimal places
+  (0 for JPY, 2 for GBP, 3 for KWD); an amount with more decimals than its currency allows is
+  rejected.
+- **Changing the base currency** converts every expense from its original amount at its own
+  date's rate, and budgets and income at today's rate. It runs in one transaction: if a rate is
+  missing, nothing changes.
+- **Imports:** the statement's currency comes from an OFX `<CURDEF>`, a `Currency:` line, a
+  header such as `Amount (USD)`, codes or symbols next to amounts (€, $, ¥…), or a per-row
+  `Currency` column. You can override it in the preview. Decimal commas (`1.234,56`) are read too.
+- **Existing data:** migration `0005` turned every expense entered before this feature into a
+  GBP expense at a rate of 1, with amounts unchanged.
 
 ## Import formats
 
@@ -320,7 +350,7 @@ in `cli/expenses.json`).
 
 - [x] Deployment (Render + Neon), CI, README
 - [x] Radiant glassmorphism redesign with Recharts
-- [ ] Multi-currency support (every ISO 4217 currency, historical exchange rates)
+- [x] Multi-currency support (every ISO 4217 currency, historical exchange rates)
 - [ ] Game-style "results reveal" after importing a statement
 - [ ] scikit-learn categoriser with a model report, statsmodels forecast with confidence
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook

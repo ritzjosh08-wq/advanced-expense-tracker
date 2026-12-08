@@ -8,7 +8,8 @@ from decimal import Decimal
 from sqlalchemy import Select, extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import importer, ml, schemas
+from app import exchange, importer, ml, schemas
+from app.currencies import check_places, quantum, round_money
 from app.models import Budget, Category, Expense, PasswordResetToken, User
 from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
 
@@ -177,15 +178,44 @@ def get_expense(db: Session, user_id: int, expense_id: int) -> Expense | None:
     )
 
 
-def create_expense(db: Session, user_id: int, data: schemas.ExpenseCreate) -> Expense:
-    category = get_or_create_category(db, data.category)
+def _to_base(amount: Decimal, rate: Decimal, base_currency: str) -> Decimal:
+    """Convert to the base currency, never below its smallest unit (amounts must be > 0)."""
+    return max(round_money(amount * rate, base_currency), quantum(base_currency))
+
+
+def _set_money(
+    db: Session,
+    expense: Expense,
+    base_currency: str,
+    amount: Decimal,
+    currency: str,
+    rate: Decimal | None,
+) -> None:
+    """Fill in the original amount, currency, rate (looked up if not given) and base amount.
+
+    Raises currencies.InvalidAmountError or exchange.RateUnavailableError.
+    """
+    original = check_places(amount, currency)
+    if currency == base_currency:
+        rate = Decimal(1)
+    elif rate is None:
+        with db.no_autoflush:  # the half-built expense must not be flushed yet
+            rate = exchange.get_rate(db, currency, base_currency, expense.expense_date)
+    expense.original_amount = original
+    expense.currency = currency
+    expense.exchange_rate = rate
+    expense.amount = _to_base(original, rate, base_currency)
+
+
+def create_expense(db: Session, user: User, data: schemas.ExpenseCreate) -> Expense:
     expense = Expense(
-        user_id=user_id,
-        amount=data.amount,
-        category=category,
+        user_id=user.id,
+        category=get_or_create_category(db, data.category),
         note=data.note,
         expense_date=data.expense_date or date.today(),
     )
+    currency = data.currency or user.base_currency
+    _set_money(db, expense, user.base_currency, data.amount, currency, data.exchange_rate)
     db.add(expense)
     db.commit()
     db.refresh(expense)
@@ -193,22 +223,30 @@ def create_expense(db: Session, user_id: int, data: schemas.ExpenseCreate) -> Ex
 
 
 def update_expense(
-    db: Session, user_id: int, expense_id: int, data: schemas.ExpenseUpdate
+    db: Session, user: User, expense_id: int, data: schemas.ExpenseUpdate
 ) -> Expense | None:
-    expense = get_expense(db, user_id, expense_id)
+    expense = get_expense(db, user.id, expense_id)
     if expense is None:
         return None
 
     changes = data.model_dump(exclude_unset=True)
-    # amount, category and date are required columns: a null for them means "no change".
+    # amount, category, date and currency are required: a null for them means "no change".
     # note is optional, so sending null clears it.
     changes = {k: v for k, v in changes.items() if v is not None or k == "note"}
 
     if "category" in changes:
         expense.category = get_or_create_category(db, changes.pop("category"))
 
+    amount = changes.pop("amount", expense.original_amount)
+    currency = changes.pop("currency", expense.currency)
+    rate = changes.pop("exchange_rate", None)
+    same_day = changes.get("expense_date", expense.expense_date) == expense.expense_date
+    if rate is None and currency == expense.currency and same_day:
+        rate = expense.exchange_rate  # same currency and day: keep the rate already used
+
     for field, value in changes.items():
         setattr(expense, field, value)
+    _set_money(db, expense, user.base_currency, amount, currency, rate)
 
     db.commit()
     db.refresh(expense)
@@ -228,10 +266,18 @@ def delete_expense(db: Session, user_id: int, expense_id: int) -> bool:
 def export_expenses_csv(db: Session, user_id: int, **filters) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["date", "category", "amount", "note"])
+    # amount is in the base currency; the last two columns say what was actually paid.
+    writer.writerow(["date", "category", "amount", "note", "original_amount", "original_currency"])
     for expense in list_expenses(db, user_id, **filters):
         writer.writerow(
-            [expense.expense_date.isoformat(), expense.category.name, expense.amount, expense.note or ""]
+            [
+                expense.expense_date.isoformat(),
+                expense.category.name,
+                expense.amount,
+                expense.note or "",
+                expense.original_amount,
+                expense.currency,
+            ]
         )
     return output.getvalue()
 
@@ -243,27 +289,56 @@ DEFAULT_CATEGORY = "Other"
 
 
 def import_expenses(
-    db: Session, user_id: int, raw: bytes, dry_run: bool, filename: str | None = None
+    db: Session,
+    user: User,
+    raw: bytes,
+    dry_run: bool,
+    filename: str | None = None,
+    currency: str | None = None,
 ) -> dict:
     """Parse a bank export (CSV, PDF, QIF, OFX) and create expenses; dry_run only previews.
 
-    Rows already in the account (same date, amount and note) are skipped, so the
+    The file's currency is `currency` if given, else the one found in the file, else the
+    user's base currency; a CSV currency column overrides it row by row. Each row is
+    converted at the rate on its own date.
+
+    Rows already in the account (same date, amount, currency and note) are skipped, so the
     same statement can be uploaded twice without creating duplicates.
     """
     parsed, skipped = importer.parse_file(raw, filename)
-    model = train_classifier(db, user_id)
+    detected = importer.detect_currency(raw, filename)
+    if currency:
+        file_currency, currency_source = currency, "chosen"
+    elif detected:
+        file_currency, currency_source = detected, "file"
+    else:
+        file_currency, currency_source = user.base_currency, "default"
 
+    valid = []
+    for item in parsed:
+        item.currency = item.currency or file_currency
+        try:
+            item.amount = check_places(item.amount, item.currency)
+        except ValueError as error:
+            skipped.append(importer.SkippedRow(item.row, str(error)))
+            continue
+        valid.append(item)
+
+    rates = exchange.get_rates(
+        db, {(item.currency, user.base_currency, item.expense_date) for item in valid}
+    )
+    model = train_classifier(db, user.id)
     existing = Counter(
         db.execute(
-            select(Expense.expense_date, Expense.amount, Expense.note).where(
-                Expense.user_id == user_id
-            )
+            select(
+                Expense.expense_date, Expense.original_amount, Expense.currency, Expense.note
+            ).where(Expense.user_id == user.id)
         ).all()
     )
 
     rows = []
-    for item in parsed:
-        key = (item.expense_date, item.amount, item.note)
+    for item in valid:
+        key = (item.expense_date, item.amount, item.currency, item.note)
         if existing[key] > 0:
             existing[key] -= 1
             skipped.append(importer.SkippedRow(item.row, "Already imported"))
@@ -278,11 +353,15 @@ def import_expenses(
             else:
                 category, source = DEFAULT_CATEGORY, "default"
 
+        rate = rates[(item.currency, user.base_currency, item.expense_date)]
         rows.append(
             {
                 "row": item.row,
                 "expense_date": item.expense_date,
                 "amount": item.amount,
+                "currency": item.currency,
+                "exchange_rate": rate,
+                "base_amount": _to_base(item.amount, rate, user.base_currency),
                 "category": category,
                 "note": item.note,
                 "category_source": source,
@@ -293,20 +372,25 @@ def import_expenses(
         for row in rows:
             db.add(
                 Expense(
-                    user_id=user_id,
-                    amount=row["amount"],
+                    user_id=user.id,
+                    amount=row["base_amount"],
+                    original_amount=row["amount"],
+                    currency=row["currency"],
+                    exchange_rate=row["exchange_rate"],
                     category=get_or_create_category(db, row["category"]),
                     note=row["note"],
                     expense_date=row["expense_date"],
                 )
             )
             db.flush()  # so a new category is visible to the next row's lookup
-        db.commit()
+    db.commit()  # also keeps exchange rates downloaded for a preview
 
     skipped.sort(key=lambda s: s.row)
     return {
         "dry_run": dry_run,
         "imported": 0 if dry_run else len(rows),
+        "currency": file_currency,
+        "currency_source": currency_source,
         "rows": rows,
         "skipped": [{"row": s.row, "reason": s.reason} for s in skipped],
     }
@@ -345,11 +429,45 @@ def get_category_month_totals(db: Session, user_id: int) -> dict[str, dict[str, 
 
 
 def update_user(db: Session, user: User, data: schemas.UserUpdate) -> User:
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    new_base = changes.pop("base_currency", None)
+    if new_base and new_base != user.base_currency:
+        change_base_currency(db, user, new_base)
+    if "monthly_income" in changes:
+        income = changes.pop("monthly_income")
+        user.monthly_income = None if income is None else check_places(income, user.base_currency)
+    for field, value in changes.items():
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
     return user
+
+
+def change_base_currency(db: Session, user: User, new_base: str) -> None:
+    """Re-express everything in a new base currency.
+
+    Expenses are converted from what was actually paid at the rate on their own date;
+    budgets and the monthly income at today's rate. Nothing changes if a rate is missing
+    (exchange.RateUnavailableError is raised before anything is written).
+    """
+    old_base, today = user.base_currency, date.today()
+    expenses = list(db.scalars(select(Expense).where(Expense.user_id == user.id)))
+    budgets = list(db.scalars(select(Budget).where(Budget.user_id == user.id)))
+    rates = exchange.get_rates(
+        db,
+        {(e.currency, new_base, e.expense_date) for e in expenses} | {(old_base, new_base, today)},
+    )
+
+    for expense in expenses:
+        rate = rates[(expense.currency, new_base, expense.expense_date)]
+        expense.exchange_rate = rate
+        expense.amount = _to_base(expense.original_amount, rate, new_base)
+    today_rate = rates[(old_base, new_base, today)]
+    for budget in budgets:
+        budget.amount = _to_base(budget.amount, today_rate, new_base)
+    if user.monthly_income is not None:
+        user.monthly_income = round_money(user.monthly_income * today_rate, new_base)
+    user.base_currency = new_base
 
 
 # ---------- Budgets ----------
@@ -368,18 +486,19 @@ def list_budgets(db: Session, user_id: int) -> list[Budget]:
     return list(db.scalars(stmt))
 
 
-def set_budget(db: Session, user_id: int, data: schemas.BudgetIn) -> Budget:
+def set_budget(db: Session, user: User, data: schemas.BudgetIn) -> Budget:
     """Create the budget for a category, or replace its limit if one exists."""
+    amount = check_places(data.amount, user.base_currency)
     category = get_or_create_category(db, data.category)
     db.flush()
     budget = db.scalar(
-        select(Budget).where(Budget.user_id == user_id, Budget.category_id == category.id)
+        select(Budget).where(Budget.user_id == user.id, Budget.category_id == category.id)
     )
     if budget is None:
-        budget = Budget(user_id=user_id, category=category, amount=data.amount)
+        budget = Budget(user_id=user.id, category=category, amount=amount)
         db.add(budget)
     else:
-        budget.amount = data.amount
+        budget.amount = amount
     db.commit()
     db.refresh(budget)
     return budget

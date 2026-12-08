@@ -1,9 +1,12 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.routers import auth, budgets, categories, expenses, insights, stats
+from app.currencies import InvalidAmountError
+from app.exchange import RateUnavailableError
+from app.routers import auth, budgets, categories, currencies, expenses, insights, stats
 
 app = FastAPI(
     title="Advanced Expense Tracker API",
@@ -32,6 +35,17 @@ app.include_router(categories.router)
 app.include_router(stats.router)
 app.include_router(budgets.router)
 app.include_router(insights.router)
+app.include_router(currencies.router)
+
+
+@app.exception_handler(InvalidAmountError)
+def invalid_amount(_: Request, error: InvalidAmountError):
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": str(error)})
+
+
+@app.exception_handler(RateUnavailableError)
+def rate_unavailable(_: Request, error: RateUnavailableError):
+    return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"detail": str(error)})
 
 
 # HEAD too: uptime monitors and Render's probe often send HEAD instead of GET.

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatMoney, formatMonth } from '../utils/format'
+import { currencySymbol, formatMoney, formatMonth } from '../utils/format'
 import ChartCard from './ChartCard'
 
 // Small form for the user's monthly take-home income. Stops clicks reaching the
@@ -25,14 +25,14 @@ export function IncomeForm({ income, onSave, compact = false }) {
   return (
     <form onSubmit={handleSubmit} onClick={(event) => event.stopPropagation()} className="space-y-2">
       <label className="block text-sm text-fg-muted" htmlFor={compact ? 'income-compact' : 'income'}>
-        Monthly take-home income (£)
+        Monthly take-home income ({currencySymbol()})
       </label>
       <div className="flex gap-2">
         <input
           id={compact ? 'income-compact' : 'income'}
           type="number"
           min="0"
-          step="0.01"
+          step="any"
           inputMode="decimal"
           value={value}
           onChange={(event) => setValue(event.target.value)}

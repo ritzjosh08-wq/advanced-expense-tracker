@@ -236,7 +236,7 @@ export function ForecastDetail({ forecast }) {
           {METHOD_TEXT[forecast.method](forecast.based_on_months)}. With three or more full months, the
           forecast follows the straight-line trend through them (a least-squares fit), so steadily rising
           or falling spending carries on. With fewer, it uses your average month. The current month is
-          left out because it isn’t finished yet, and months with no expenses count as £0.
+          left out because it isn’t finished yet, and months with no expenses count as {formatMoney(0)}.
         </Explainer>
         <Explainer>
           One unusually expensive month pulls the trend up, so check the unusual expenses too if the

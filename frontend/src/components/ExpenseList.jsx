@@ -1,4 +1,4 @@
-import { formatDate, formatMoney } from '../utils/format'
+import { formatDate, formatMoney, getDisplayCurrency } from '../utils/format'
 
 export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete }) {
   if (expenses.length === 0) {
@@ -33,6 +33,11 @@ export default function ExpenseList({ expenses, filtered = false, onEdit, onDele
               <td className="px-5 py-3 text-fg-muted">{expense.note}</td>
               <td className="px-5 py-3 text-right font-medium text-fg">
                 {formatMoney(expense.amount)}
+                {expense.currency !== getDisplayCurrency() && (
+                  <span className="block text-xs font-normal text-fg-subtle">
+                    {formatMoney(expense.original_amount, expense.currency)}
+                  </span>
+                )}
               </td>
               <td className="px-5 py-3 text-right whitespace-nowrap">
                 <button

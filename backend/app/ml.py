@@ -18,6 +18,8 @@ from datetime import date
 from decimal import Decimal
 from statistics import mean, median, pstdev
 
+from app.currencies import DEFAULT_CURRENCY, format_money, round_money
+
 # ---------- Auto-categorisation ----------
 
 # Starter knowledge so predictions work before the user has any history.
@@ -291,15 +293,12 @@ OVERSPEND_MARGIN = Decimal("1.05")  # "recent" must beat "typical" by 5% to coun
 MAX_OPPORTUNITIES = 5
 
 
-def _money(value) -> Decimal:
-    return Decimal(str(value)).quantize(Decimal("0.01"))
-
-
 def savings_plan(
     category_months: dict[str, dict[str, Decimal]],
     forecast: dict,
     income: Decimal | None,
     today: date,
+    currency: str = DEFAULT_CURRENCY,
 ) -> dict:
     """How much the user can save next month, and where they could cut back.
 
@@ -310,6 +309,12 @@ def savings_plan(
     """
     current = month_key(today)
     window = months_between(add_months(current, -FORECAST_WINDOW), add_months(current, -1))
+
+    def _money(value) -> Decimal:
+        return round_money(Decimal(str(value)), currency)
+
+    def _text(value) -> str:
+        return format_money(Decimal(str(value)), currency)
 
     opportunities = []
     for category, by_month in category_months.items():
@@ -327,8 +332,8 @@ def savings_plan(
             saving = recent - typical
             limit = typical
             reason = (
-                f"You've spent £{recent:,.2f} a month on {category} lately, "
-                f"against a usual £{typical:,.2f}. Getting back to usual saves the difference."
+                f"You've spent {_text(recent)} a month on {category} lately, "
+                f"against a usual {_text(typical)}. Getting back to usual saves the difference."
             )
         elif category.lower() in DISCRETIONARY_CATEGORIES and typical > 0:
             saving = typical * TRIM_SHARE
@@ -364,11 +369,11 @@ def savings_plan(
         rate = round(float(target / Decimal(income) * 100), 1) if income > 0 else None
         if can_save < 0:
             message = (
-                f"At your usual pace you'd spend £{-can_save:,.2f} more than you earn next month. "
+                f"At your usual pace you'd spend {_text(-can_save)} more than you earn next month. "
                 "The cut-backs below close that gap."
             )
         else:
-            message = f"At your usual pace you'll have £{can_save:,.2f} left over next month."
+            message = f"At your usual pace you'll have {_text(can_save)} left over next month."
 
     return {
         "month": forecast["month"],

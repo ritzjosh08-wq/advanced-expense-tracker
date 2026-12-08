@@ -47,6 +47,13 @@ ONE_OFFS = [
     (2, 14, "Shopping", "New laptop - Currys", 749.00),
     (4, 22, "Travel", "Flight home - British Airways", 189.00),
 ]
+# A weekend in Paris, paid in euros: shows the multi-currency conversion.
+# (months ago, day, category, note, amount in EUR)
+PARIS_WEEKEND = [
+    (3, 11, "Food", "Boulangerie, Paris", 6.80),
+    (3, 11, "Transport", "RATP Metro day pass", 8.65),
+    (3, 12, "Food", "Cafe de Flore, Paris", 18.40),
+]
 BUDGETS = {"Food": 320, "Entertainment": 45, "Shopping": 120, "Transport": 50}
 
 
@@ -95,6 +102,10 @@ def build_expenses(today: date) -> list[dict]:
     for months_ago, day, category, note, amount in ONE_OFFS:
         start = month_start(months_ago, today)
         expenses.append({"amount": amount, "category": category, "note": note,
+                         "expense_date": start.replace(day=day).isoformat()})
+    for months_ago, day, category, note, amount in PARIS_WEEKEND:
+        start = month_start(months_ago, today)
+        expenses.append({"amount": amount, "category": category, "note": note, "currency": "EUR",
                          "expense_date": start.replace(day=day).isoformat()})
     return expenses
 
@@ -147,6 +158,7 @@ def main() -> None:
         log_in_or_register(api, password)
     print(f"Logged in as {DEMO_EMAIL}; clearing old demo data …")
     reset_data(api)
+    api.call("PATCH", "/auth/me", {"base_currency": "GBP"})
 
     expenses = build_expenses(date.today())
     for i, expense in enumerate(expenses, 1):

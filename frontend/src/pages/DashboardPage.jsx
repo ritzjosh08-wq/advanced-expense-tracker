@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import BudgetAlerts from '../components/BudgetAlerts'
 import BudgetsPanel from '../components/BudgetsPanel'
 import CategoryPieChart from '../components/CategoryPieChart'
+import CurrencySelect from '../components/CurrencySelect'
 import ExpenseFilters from '../components/ExpenseFilters'
 import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
@@ -142,6 +143,23 @@ export default function DashboardPage() {
     [data.allTimeByCategory],
   )
   const suggestCategory = useCallback((note) => api.categorise(token, note), [token])
+  const lookUpRate = useCallback((source, on) => api.getRate(token, source, on), [token])
+  const baseCurrency = user?.base_currency ?? 'GBP'
+  const [changingCurrency, setChangingCurrency] = useState(false)
+
+  // Converts every expense, budget and the income; the dashboard then reloads.
+  async function handleBaseCurrency(code) {
+    setChangingCurrency(true)
+    setError('')
+    try {
+      setUser(await api.updateMe(token, { base_currency: code }))
+      reload()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setChangingCurrency(false)
+    }
+  }
 
   async function handleSave(expense) {
     if (editing) {
@@ -190,8 +208,8 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleImport(file) {
-    const result = await api.importFile(token, file)
+  async function handleImport(file, currency) {
+    const result = await api.importFile(token, file, { currency })
     reload()
     return result
   }
@@ -230,6 +248,17 @@ export default function DashboardPage() {
               )}
               <span className="block text-fg-subtle">{user?.email}</span>
             </span>
+            <label className="flex items-center gap-2 text-sm text-fg-subtle">
+              <span className="hidden md:inline">Show amounts in</span>
+              <CurrencySelect
+                value={baseCurrency}
+                onChange={handleBaseCurrency}
+                disabled={changingCurrency || !user}
+                aria-label="Currency for totals, charts and budgets"
+                title="Currency for totals, charts and budgets"
+                className="w-20 rounded-lg border border-line-strong bg-surface-2 px-2 py-1 text-fg"
+              />
+            </label>
             <button
               onClick={logout}
               className="rounded-lg border border-line-strong px-3 py-1 text-sm hover:bg-surface-2"
@@ -298,8 +327,10 @@ export default function DashboardPage() {
               initial={editing}
               categories={data.categories}
               onSave={handleSave}
+              baseCurrency={baseCurrency}
               onCancel={() => setEditing(null)}
               onSuggest={suggestCategory}
+              onRate={lookUpRate}
             />
             {filterBar}
             <div className="flex items-center justify-between">
@@ -345,7 +376,8 @@ export default function DashboardPage() {
 
         {tab === 'import' && (
           <ImportPanel
-            onPreview={(file) => api.importFile(token, file, { dryRun: true })}
+            onPreview={(file, currency) => api.importFile(token, file, { dryRun: true, currency })}
+            baseCurrency={baseCurrency}
             onImport={handleImport}
           />
         )}

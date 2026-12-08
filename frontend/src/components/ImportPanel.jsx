@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { formatDate, formatMoney } from '../utils/format'
+import CurrencySelect from './CurrencySelect'
 
 const SOURCE_LABEL = {
   file: 'from file',
@@ -13,18 +14,26 @@ const FORMATS = [
   { name: 'Quicken / Microsoft Money', detail: 'QIF or .mif export; OFX/QFX files work too' },
 ]
 
+const CURRENCY_SOURCE = {
+  file: 'found in the file',
+  chosen: 'chosen by you',
+  default: 'none found in the file, so your usual currency',
+}
+
 // Upload a bank statement (CSV, PDF, QIF/MIF or OFX), preview what will be created, then import it.
-export default function ImportPanel({ onPreview, onImport }) {
+export default function ImportPanel({ baseCurrency = 'GBP', onPreview, onImport }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [currency, setCurrency] = useState(null) // null: let the file decide
 
   function reset() {
     setFile(null)
     setPreview(null)
+    setCurrency(null)
     if (inputRef.current) inputRef.current.value = ''
   }
 
@@ -33,11 +42,16 @@ export default function ImportPanel({ onPreview, onImport }) {
     setError('')
     setResult(null)
     setPreview(null)
+    setCurrency(null)
     setFile(chosen ?? null)
-    if (!chosen) return
+    if (chosen) await loadPreview(chosen, null)
+  }
+
+  async function loadPreview(chosen, chosenCurrency) {
     setBusy(true)
+    setError('')
     try {
-      setPreview(await onPreview(chosen))
+      setPreview(await onPreview(chosen, chosenCurrency))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -45,11 +59,16 @@ export default function ImportPanel({ onPreview, onImport }) {
     }
   }
 
+  function handleCurrency(code) {
+    setCurrency(code)
+    loadPreview(file, code)
+  }
+
   async function handleImport() {
     setBusy(true)
     setError('')
     try {
-      setResult(await onImport(file))
+      setResult(await onImport(file, currency ?? preview.currency))
       reset()
     } catch (err) {
       setError(err.message)
@@ -111,6 +130,18 @@ export default function ImportPanel({ onPreview, onImport }) {
             .
           </p>
 
+          <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+            <label htmlFor="import-currency">Amounts in this file are in</label>
+            <CurrencySelect
+              id="import-currency"
+              value={preview.currency}
+              onChange={handleCurrency}
+              disabled={busy}
+              className="w-24 rounded-lg border border-line-strong bg-surface-2 px-2 py-1 text-fg"
+            />
+            <span className="text-fg-subtle">({CURRENCY_SOURCE[preview.currency_source]})</span>
+          </div>
+
           {preview.rows.length > 0 && (
             <div className="max-h-80 overflow-auto rounded-lg border border-line">
               <table className="w-full text-left text-sm">
@@ -136,7 +167,12 @@ export default function ImportPanel({ onPreview, onImport }) {
                         <span className="text-xs text-fg-subtle">{SOURCE_LABEL[row.category_source]}</span>
                       </td>
                       <td className="px-3 py-2 text-right font-medium text-fg tabular-nums">
-                        {formatMoney(row.amount)}
+                        {formatMoney(row.amount, row.currency)}
+                        {row.currency !== baseCurrency && (
+                          <span className="block text-xs font-normal text-fg-subtle">
+                            ≈ {formatMoney(row.base_amount, baseCurrency)}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

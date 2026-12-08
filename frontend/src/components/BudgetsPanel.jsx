@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatMoney, formatMonth } from '../utils/format'
+import { currencySymbol, formatMoney, formatMonth } from '../utils/format'
 
 const inputClass =
   'mt-1 w-full rounded-lg border border-line-strong px-3 py-2 focus:border-accent focus:outline-none'
@@ -65,11 +65,11 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
             </datalist>
           </label>
           <label className="block">
-            <span className="text-sm text-fg-muted">Monthly limit (£)</span>
+            <span className="text-sm text-fg-muted">Monthly limit ({currencySymbol()})</span>
             <input
               type="number"
-              step="0.01"
-              min="0.01"
+              step="any"
+              min="0"
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}

@@ -60,7 +60,11 @@ def update_me(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Update your settings (currently: monthly income, or null to clear it)."""
+    """Update your settings: monthly income (null clears it) and base currency.
+
+    Changing the base currency converts every expense at the rate on its date, and the
+    budgets and income at today's rate.
+    """
     return crud.update_user(db, current_user, data)
 
 

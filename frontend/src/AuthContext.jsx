@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api'
+import { setDisplayCurrency } from './utils/format'
 import { AuthContext } from './auth'
 
 const TOKEN_KEY = 'expense-tracker-token'
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
-  const [user, setUser] = useState(null)
+  const [user, setUserState] = useState(null)
+
+  // Money is shown in the user's base currency everywhere.
+  const setUser = useCallback((me) => {
+    setDisplayCurrency(me?.base_currency)
+    setUserState(me)
+  }, [])
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
-  }, [])
+  }, [setUser])
 
   const startSession = useCallback((data) => {
     localStorage.setItem(TOKEN_KEY, data.access_token)
@@ -40,11 +47,11 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [token, logout])
+  }, [token, logout, setUser])
 
   const value = useMemo(
     () => ({ token, user, setUser, login, loginDemo, logout }),
-    [token, user, login, loginDemo, logout],
+    [token, user, setUser, login, loginDemo, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

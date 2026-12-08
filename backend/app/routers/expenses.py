@@ -43,6 +43,9 @@ MAX_IMPORT_BYTES = 2 * 1024 * 1024
 async def import_expenses(
     file: UploadFile = File(description="Bank statement: CSV, PDF, QIF (Quicken/Money) or OFX"),
     dry_run: bool = Query(default=False, description="Preview the rows without saving them"),
+    currency: schemas.CurrencyCode | None = Query(
+        default=None, description="The file's currency, if it isn't found in the file"
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -57,7 +60,7 @@ async def import_expenses(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 2 MB"
         )
     try:
-        return crud.import_expenses(db, current_user.id, raw, dry_run, file.filename)
+        return crud.import_expenses(db, current_user, raw, dry_run, file.filename, currency)
     except importer.ImportFileError as err:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err))
 
@@ -80,7 +83,7 @@ def create_expense(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.create_expense(db, current_user.id, data)
+    return crud.create_expense(db, current_user, data)
 
 
 @router.patch("/{expense_id}", response_model=schemas.ExpenseOut)
@@ -90,7 +93,7 @@ def update_expense(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    expense = crud.update_expense(db, current_user.id, expense_id, data)
+    expense = crud.update_expense(db, current_user, expense_id, data)
     if expense is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
     return expense

@@ -1,10 +1,30 @@
-const currencyFormatter = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-})
+// Totals, charts and budgets are in the user's base currency, set once they log in.
+let displayCurrency = 'GBP'
+const formatters = new Map()
 
-export function formatMoney(amount) {
-  return currencyFormatter.format(Number(amount))
+function formatterFor(currency) {
+  if (!formatters.has(currency)) {
+    formatters.set(currency, new Intl.NumberFormat('en-GB', { style: 'currency', currency }))
+  }
+  return formatters.get(currency)
+}
+
+export function setDisplayCurrency(currency) {
+  displayCurrency = currency || 'GBP'
+}
+
+export function getDisplayCurrency() {
+  return displayCurrency
+}
+
+// Uses the currency's own decimals: "£12.50", "¥1,200", "KWD 1.234".
+export function formatMoney(amount, currency = displayCurrency) {
+  return formatterFor(currency).format(Number(amount))
+}
+
+// "£" for GBP, "€" for EUR, "CHF" where there is no symbol.
+export function currencySymbol(currency = displayCurrency) {
+  return formatterFor(currency).formatToParts(0).find((part) => part.type === 'currency').value
 }
 
 export function formatDate(isoDate) {

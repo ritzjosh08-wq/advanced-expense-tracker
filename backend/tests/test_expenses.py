@@ -160,9 +160,9 @@ def test_export_csv(client, make_expense):
     assert "attachment" in response.headers["content-disposition"]
     lines = response.text.strip().splitlines()
     assert lines == [
-        "date,category,amount,note",
-        "2026-12-02,Coffee,3.20,",
-        "2026-11-01,Food,12.50,Tesco",
+        "date,category,amount,note,original_amount,original_currency",
+        "2026-12-02,Coffee,3.20,,3.20,GBP",
+        "2026-11-01,Food,12.50,Tesco,12.50,GBP",
     ]
 
 

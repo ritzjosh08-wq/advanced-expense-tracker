@@ -94,11 +94,18 @@ export const api = {
 
   getMonthly: (token, filters) => request(withQuery('/stats/monthly', filters), { token }),
 
-  importFile: (token, file, { dryRun = false } = {}) => {
+  // currency: the file's currency when it isn't found in the file (optional).
+  importFile: (token, file, { dryRun = false, currency } = {}) => {
     const body = new FormData()
     body.append('file', file)
-    return request(`/expenses/import?dry_run=${dryRun}`, { method: 'POST', body, token })
+    const path = withQuery('/expenses/import', { dry_run: String(dryRun), currency })
+    return request(path, { method: 'POST', body, token })
   },
+
+  listCurrencies: () => request('/currencies'),
+
+  // How many units of the user's base currency one unit of `source` bought on the day.
+  getRate: (token, source, on) => request(withQuery('/currencies/rate', { source, on }), { token }),
 
   listBudgets: (token) => request('/budgets', { token }),
 

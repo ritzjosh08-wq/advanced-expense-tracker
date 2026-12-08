@@ -23,7 +23,7 @@ def set_budget(
     current_user: User = Depends(get_current_user),
 ):
     """Create or update the monthly limit for a category."""
-    return crud.set_budget(db, current_user.id, data)
+    return crud.set_budget(db, current_user, data)
 
 
 @router.delete("/{budget_id}", status_code=status.HTTP_204_NO_CONTENT)
