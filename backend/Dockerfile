@@ -5,12 +5,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# One maths thread: small hosting plans get a fraction of a CPU, and numpy / BLAS
+# starting a thread per visible core makes scikit-learn far slower, not faster.
+ENV OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
+
 WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
+
+# Fit the spending-persona model once here, so the server only loads it.
+RUN python -m app.analytics.personas
 
 RUN useradd --create-home appuser
 USER appuser

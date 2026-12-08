@@ -249,6 +249,18 @@ def test_a_new_synthetic_person_gets_their_archetype(archetype):
     assert result["model"]["silhouette"] > 0.5
 
 
+def test_saved_persona_model_is_loaded(tmp_path, monkeypatch):
+    saved = tmp_path / "personas.joblib"
+    personas.save_default(saved)
+    monkeypatch.setattr(personas, "SAVED_MODEL", saved)
+    monkeypatch.setattr(personas, "fit", lambda *a, **k: pytest.fail("refitted instead of loading"))
+    personas.default_model.cache_clear()
+    try:
+        assert personas.default_model().names
+    finally:
+        personas.default_model.cache_clear()
+
+
 def test_persona_needs_enough_data():
     spends = [personas.Spend(date(2026, 11, 1) + timedelta(days=i), "Food", 5.0) for i in range(5)]
 

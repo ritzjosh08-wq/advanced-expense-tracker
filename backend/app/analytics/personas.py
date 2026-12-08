@@ -17,7 +17,10 @@ import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
+import joblib
+import sklearn
 import numpy as np
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
@@ -118,9 +121,28 @@ def fit(users: int = POPULATION, seed: int = SEED, k: int = CLUSTERS) -> Persona
                         round(float(silhouette_score(scaled, kmeans.labels_)), 3))
 
 
+# The Docker image fits the model once at build time (python -m app.analytics.personas)
+# so a small server never has to; the file is ignored if it came from another version.
+SAVED_MODEL = Path(__file__).with_name("personas.joblib")
+
+
+def _version() -> str:
+    return f"{POPULATION}|{SEED}|{CLUSTERS}|{FEATURES}|{sklearn.__version__}"
+
+
+def save_default(path: Path = SAVED_MODEL) -> None:
+    joblib.dump((_version(), fit()), path)
+
+
 @lru_cache(maxsize=1)
 def default_model() -> PersonaModel:
-    """Fitted once per process (about a second) and reused."""
+    """The saved model if it matches this code, otherwise fitted once per process."""
+    try:
+        version, model = joblib.load(SAVED_MODEL)
+        if version == _version():
+            return model
+    except Exception:  # noqa: BLE001 - missing or unreadable: fit instead
+        pass
     return fit()
 
 
@@ -169,3 +191,12 @@ def persona(spends: list[Spend]) -> dict:
         "model": {"clusters": CLUSTERS, "population": POPULATION,
                   "silhouette": model.silhouette, "purity": model.purity[cluster]},
     }
+
+
+if __name__ == "__main__":
+    # Import the module by name so the saved classes point at app.analytics.personas,
+    # not at __main__, or the server could not load the file.
+    from app.analytics import personas as module
+
+    module.save_default()
+    print(f"Saved the persona model to {module.SAVED_MODEL}")

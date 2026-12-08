@@ -14,3 +14,4 @@ expenses.json
 # Generated synthetic data and notebook checkpoints
 synthetic*.csv
 .ipynb_checkpoints/
+backend/app/analytics/personas.joblib

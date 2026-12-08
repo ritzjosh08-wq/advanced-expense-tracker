@@ -182,7 +182,21 @@ def _scores(truth: list[str], predicted: list[str]) -> dict:
     }
 
 
+_REPORTS: dict[str, dict] = {}  # fingerprint -> report; labels rarely change between visits
+_MAX_REPORTS = 64
+
+
 def evaluate(user_examples: list[tuple[str | None, str]]) -> dict:
+    """evaluate_uncached, remembered until the labelled examples change."""
+    key = fingerprint(user_examples)
+    if key not in _REPORTS:
+        if len(_REPORTS) >= _MAX_REPORTS:
+            _REPORTS.pop(next(iter(_REPORTS)))  # forget the oldest
+        _REPORTS[key] = evaluate_uncached(user_examples)
+    return _REPORTS[key]
+
+
+def evaluate_uncached(user_examples: list[tuple[str | None, str]]) -> dict:
     """Stratified k-fold cross-validation on the user's labelled expenses.
 
     Each fold trains on the built-in merchant list plus the other folds and predicts the
