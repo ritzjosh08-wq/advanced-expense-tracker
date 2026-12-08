@@ -40,7 +40,7 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl bg-surface p-5 border border-line">
+      <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-5">
         <div>
           <h2 className="text-lg font-semibold text-fg">Set a monthly budget</h2>
           <p className="text-sm text-fg-subtle">
@@ -86,7 +86,7 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
         </div>
       </form>
 
-      <section className="rounded-2xl bg-surface p-5 border border-line">
+      <section className="glass rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-fg">
             {formatMonth(month, { long: true })}

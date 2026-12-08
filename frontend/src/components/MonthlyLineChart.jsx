@@ -1,138 +1,150 @@
-import { useState } from 'react'
+import { useId } from 'react'
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { fillMonths, niceMax } from '../utils/chartData'
 import { formatMoney, formatMonth } from '../utils/format'
+import { useReducedMotion } from '../utils/useReducedMotion'
 import ChartCard, { EmptyChart } from './ChartCard'
 
 const LINE_COLOR = '#338ced'
-const PROJECTION_COLOR = '#d9b26f'
+const PROJECTION_COLOR = '#e7c27d'
+const SURFACE = '#16133a'
+const GRID = 'rgb(255 255 255 / 0.08)'
+const TICK = { fill: '#a29fca', fontSize: 11 }
 
-// Line chart of monthly totals. `projection` ({month, total}) is drawn as a dashed
-// segment from the last month, for forecasts.
-export function LineChart({ months, projection, width = 460, height = 220 }) {
-  const [active, setActive] = useState(null)
-  const pad = { top: 16, right: 28, bottom: 28, left: 60 }
-  const points = projection ? [...months, { ...projection, projected: true }] : months
-  const values = points.map((row) => Number(row.total))
-  const yMax = niceMax(Math.max(...values, 0))
+function axisMoney(value) {
+  return formatMoney(value).replace(/\.00$/, '')
+}
 
-  const plotW = width - pad.left - pad.right
-  const plotH = height - pad.top - pad.bottom
-  const step = points.length > 1 ? plotW / (points.length - 1) : 0
-  const x = (i) => pad.left + (points.length > 1 ? i * step : plotW / 2)
-  const y = (v) => pad.top + plotH - (v / yMax) * plotH
-  const ticks = [0, yMax / 2, yMax]
-  const labelEvery = Math.ceil(points.length / 12)
+function ChartTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null
+  const row = payload[0].payload
+  const value = row.projected ? row.forecast : row.total
+  return (
+    <div className="rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs text-fg shadow-xl shadow-black/40 backdrop-blur-md">
+      <strong>{formatMonth(row.month, { long: true })}</strong>
+      {row.projected && ' (forecast)'}
+      <br />
+      {formatMoney(value)}
+      {!row.projected && ` · ${row.count} ${row.count === 1 ? 'expense' : 'expenses'}`}
+    </div>
+  )
+}
 
-  const solid = months.map((row, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(Number(row.total))}`).join(' ')
-  const focused = active === null ? null : points[active]
+// Monthly totals as a glowing line over a gradient area. `projection` ({month, total})
+// is drawn as a dashed gold segment from the last month, for forecasts.
+export function LineChart({ months, projection, height = 220 }) {
+  const id = useId().replace(/:/g, '')
+  const reducedMotion = useReducedMotion()
+
+  const rows = months.map((row, i) => ({
+    ...row,
+    total: Number(row.total),
+    // The forecast line starts at the last real month so the two lines join.
+    forecast: projection && i === months.length - 1 ? Number(row.total) : undefined,
+  }))
+  if (projection) {
+    rows.push({ month: projection.month, total: undefined, forecast: Number(projection.total), projected: true, count: 0 })
+  }
+  const yMax = niceMax(Math.max(0, ...rows.map((row) => row.total ?? row.forecast ?? 0)))
 
   return (
-    <div className="relative">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full"
-        role="img"
-        aria-label="Line chart of total spending per month"
-        onMouseLeave={() => setActive(null)}
-      >
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={pad.left}
-              x2={width - pad.right}
-              y1={y(tick)}
-              y2={y(tick)}
-              stroke="#24314d"
-              strokeDasharray={tick === 0 ? undefined : '3 4'}
+    <div>
+      <div style={{ height }} role="img" aria-label="Line chart of total spending per month">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ top: 12, right: 24, bottom: 0, left: 4 }}>
+            <defs>
+              <linearGradient id={`${id}-area`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={LINE_COLOR} stopOpacity={0.45} />
+                <stop offset="100%" stopColor={LINE_COLOR} stopOpacity={0} />
+              </linearGradient>
+              <filter id={`${id}-glow`} x="-10%" y="-30%" width="120%" height="160%">
+                <feGaussianBlur stdDeviation="3.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="3 4" />
+            <XAxis
+              dataKey="month"
+              tickFormatter={(month) => formatMonth(month)}
+              tick={TICK}
+              tickLine={false}
+              axisLine={{ stroke: 'rgb(255 255 255 / 0.18)' }}
+              // Every month in the large chart; every other month in the small card.
+              interval={height >= 300 || rows.length <= 6 ? 0 : 1}
             />
-            <text x={pad.left - 8} y={y(tick) + 4} textAnchor="end" className="fill-fg-subtle text-[11px]">
-              {formatMoney(tick).replace(/\.00$/, '')}
-            </text>
-          </g>
-        ))}
-
-        {points.map((row, i) =>
-          i % labelEvery === 0 || i === points.length - 1 ? (
-            <text
-              key={row.month}
-              x={x(i)}
-              y={height - 8}
-              textAnchor="middle"
-              className={`text-[11px] ${active === i ? 'fill-fg' : 'fill-fg-subtle'}`}
-            >
-              {formatMonth(row.month)}
-            </text>
-          ) : null,
-        )}
-
-        {focused && (
-          <line x1={x(active)} x2={x(active)} y1={pad.top} y2={pad.top + plotH} stroke="#7c879e" strokeWidth={1} />
-        )}
-
-        <path d={solid} fill="none" stroke={LINE_COLOR} strokeWidth={2} strokeLinejoin="round" />
-        {projection && months.length > 0 && (
-          <path
-            d={`M ${x(months.length - 1)} ${y(Number(months.at(-1).total))} L ${x(months.length)} ${y(Number(projection.total))}`}
-            fill="none"
-            stroke={PROJECTION_COLOR}
-            strokeWidth={2}
-            strokeDasharray="5 5"
-          />
-        )}
-
-        {points.map((row, i) => (
-          <circle
-            key={row.month}
-            cx={x(i)}
-            cy={y(Number(row.total))}
-            r={active === i ? 6 : 4}
-            fill={row.projected ? '#0f1729' : LINE_COLOR}
-            stroke={row.projected ? PROJECTION_COLOR : '#0f1729'}
-            strokeWidth={2}
-          />
-        ))}
-
-        {/* Wide invisible hit areas: hovering anywhere in a month's column selects it. */}
-        {points.map((row, i) => (
-          <rect
-            key={row.month}
-            x={points.length > 1 ? x(i) - step / 2 : pad.left}
-            y={pad.top}
-            width={points.length > 1 ? step : plotW}
-            height={plotH}
-            fill="transparent"
-            onMouseEnter={() => setActive(i)}
-          />
-        ))}
-      </svg>
-
-      {focused && (
-        <div
-          role="tooltip"
-          className="pointer-events-none absolute top-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs whitespace-nowrap text-fg shadow-xl shadow-black/40"
-          style={{
-            left: `${(x(active) / width) * 100}%`,
-            transform: `translateX(${active > points.length / 2 ? '-105%' : '5%'})`,
-          }}
-        >
-          <strong>{formatMonth(focused.month, { long: true })}</strong>
-          {focused.projected && ' (forecast)'}
-          <br />
-          {formatMoney(focused.total)}
-          {!focused.projected && ` · ${focused.count} ${focused.count === 1 ? 'expense' : 'expenses'}`}
-        </div>
-      )}
+            <YAxis
+              domain={[0, yMax]}
+              ticks={[0, yMax / 2, yMax]}
+              tickFormatter={axisMoney}
+              tick={TICK}
+              tickLine={false}
+              axisLine={false}
+              width={58}
+            />
+            <Tooltip content={<ChartTooltip />} cursor={{ stroke: '#a29fca', strokeWidth: 1 }} />
+            <Area
+              type="monotone"
+              dataKey="total"
+              stroke="none"
+              fill={`url(#${id}-area)`}
+              isAnimationActive={!reducedMotion}
+              activeDot={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="total"
+              stroke={LINE_COLOR}
+              strokeWidth={2}
+              filter={`url(#${id}-glow)`}
+              dot={{ r: 4, fill: LINE_COLOR, stroke: SURFACE, strokeWidth: 2 }}
+              activeDot={{ r: 6, fill: LINE_COLOR, stroke: SURFACE, strokeWidth: 2 }}
+              connectNulls={false}
+              isAnimationActive={!reducedMotion}
+            />
+            {projection && (
+              <Line
+                type="linear"
+                dataKey="forecast"
+                stroke={PROJECTION_COLOR}
+                strokeWidth={2}
+                strokeDasharray="5 5"
+                dot={(props) =>
+                  props.payload.projected ? (
+                    <circle key="forecast-dot" cx={props.cx} cy={props.cy} r={5} fill={SURFACE} stroke={PROJECTION_COLOR} strokeWidth={2} />
+                  ) : (
+                    <g key={`no-dot-${props.index}`} />
+                  )
+                }
+                activeDot={false}
+                isAnimationActive={!reducedMotion}
+              />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
 
       <table className="sr-only">
         <caption>Monthly spending</caption>
         <tbody>
-          {points.map((row) => (
+          {rows.map((row) => (
             <tr key={row.month}>
               <th>
                 {formatMonth(row.month, { long: true })}
                 {row.projected && ' (forecast)'}
               </th>
-              <td>{formatMoney(row.total)}</td>
+              <td>{formatMoney(row.projected ? row.forecast : row.total)}</td>
             </tr>
           ))}
         </tbody>

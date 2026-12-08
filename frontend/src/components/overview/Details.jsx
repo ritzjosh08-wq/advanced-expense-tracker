@@ -11,7 +11,7 @@ const td = 'px-3 py-2.5'
 
 function Stat({ label, value, note }) {
   return (
-    <div className="rounded-xl border border-line bg-surface-2/60 px-4 py-3">
+    <div className="rounded-xl border border-line bg-white/[0.04] px-4 py-3">
       <p className="text-xs text-fg-subtle">{label}</p>
       <p className="mt-1 font-serif text-2xl text-fg tabular-nums">{value}</p>
       {note && <p className="text-xs text-fg-subtle">{note}</p>}
@@ -151,7 +151,7 @@ export function MonthlyDetail({ monthly }) {
         <Stat label="Lowest month" value={formatMoney(lowest.total)} note={formatMonth(lowest.month, { long: true })} />
       </div>
 
-      <LineChart months={months} width={860} height={300} />
+      <LineChart months={months} height={300} />
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -216,7 +216,7 @@ export function ForecastDetail({ forecast }) {
 
       {history.length > 0 && predicted !== null ? (
         <div>
-          <LineChart months={history} projection={{ month: forecast.month, total: predicted, count: 0 }} width={860} height={300} />
+          <LineChart months={history} projection={{ month: forecast.month, total: predicted, count: 0 }} height={300} />
           <p className="mt-2 flex items-center gap-4 text-xs text-fg-subtle">
             <span className="flex items-center gap-1.5">
               <span className="h-0.5 w-5 bg-[#338ced]" aria-hidden="true" /> Full months

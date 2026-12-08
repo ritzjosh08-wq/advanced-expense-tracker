@@ -1,87 +1,73 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import { buildSlices } from '../utils/chartData'
 import { formatMoney } from '../utils/format'
+import { useReducedMotion } from '../utils/useReducedMotion'
 import ChartCard, { EmptyChart } from './ChartCard'
 
-const SIZE = 220
-const CENTER = SIZE / 2
-const OUTER = 104
-const INNER = 66
-
-function point(radius, angle) {
-  return [CENTER + radius * Math.sin(angle), CENTER - radius * Math.cos(angle)]
-}
-
-function arcPath(start, end) {
-  const large = end - start > Math.PI ? 1 : 0
-  const [x1, y1] = point(OUTER, start)
-  const [x2, y2] = point(OUTER, end)
-  const [x3, y3] = point(INNER, end)
-  const [x4, y4] = point(INNER, start)
-  return [
-    `M ${x1} ${y1}`,
-    `A ${OUTER} ${OUTER} 0 ${large} 1 ${x2} ${y2}`,
-    `L ${x3} ${y3}`,
-    `A ${INNER} ${INNER} 0 ${large} 0 ${x4} ${y4}`,
-    'Z',
-  ].join(' ')
-}
+const GAP_COLOR = '#16133a' // 2px surface-coloured gap between slices
 
 // The donut itself. `active` / `onActive` link it to a legend or table.
 export function Donut({ slices, active, onActive, className = 'w-44' }) {
+  const id = useId().replace(/:/g, '')
+  const reducedMotion = useReducedMotion()
   const total = slices.reduce((sum, s) => sum + s.total, 0)
   const focused = active === null ? null : slices[active]
-  const arcs = slices.reduce((acc, slice) => {
-    const start = acc.at(-1)?.end ?? 0
-    return [...acc, { ...slice, start, end: start + (slice.share / 100) * Math.PI * 2 }]
-  }, [])
 
   return (
-    <svg
-      viewBox={`0 0 ${SIZE} ${SIZE}`}
-      className={`shrink-0 ${className}`}
-      role="img"
-      aria-label="Pie chart of spending by category"
-    >
-      {arcs.length === 1 ? (
-        <circle
-          cx={CENTER}
-          cy={CENTER}
-          r={(OUTER + INNER) / 2}
-          fill="none"
-          stroke={arcs[0].color}
-          strokeWidth={OUTER - INNER}
-          onMouseEnter={() => onActive(0)}
-          onMouseLeave={() => onActive(null)}
-        />
-      ) : (
-        arcs.map((arc, index) => (
-          <path
-            key={arc.category}
-            d={arcPath(arc.start, arc.end)}
-            fill={arc.color}
-            stroke="#0f1729"
+    <div className={`relative aspect-square shrink-0 ${className}`} role="img" aria-label="Pie chart of spending by category">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <defs>
+            {slices.map((slice, index) => (
+              <linearGradient key={slice.category} id={`${id}-slice-${index}`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor={slice.color} stopOpacity={1} />
+                <stop offset="100%" stopColor={slice.color} stopOpacity={0.72} />
+              </linearGradient>
+            ))}
+            <filter id={`${id}-glow`} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <Pie
+            data={slices}
+            dataKey="total"
+            nameKey="category"
+            innerRadius="64%"
+            outerRadius="96%"
+            startAngle={90}
+            endAngle={-270}
+            cornerRadius={4}
+            stroke={GAP_COLOR}
             strokeWidth={2}
-            strokeLinejoin="round"
-            opacity={active === null || active === index ? 1 : 0.3}
-            className="transition-opacity"
-            onMouseEnter={() => onActive(index)}
+            isAnimationActive={!reducedMotion}
+            animationDuration={700}
+            onMouseEnter={(_, index) => onActive(index)}
             onMouseLeave={() => onActive(null)}
-          />
-        ))
-      )}
-      <text x={CENTER} y={CENTER - 8} textAnchor="middle" className="fill-fg-subtle text-[11px]">
-        {focused ? focused.category : 'Total'}
-      </text>
-      <text x={CENTER} y={CENTER + 13} textAnchor="middle" className="fill-fg font-serif text-[18px]">
-        {formatMoney(focused ? focused.total : total)}
-      </text>
-      {focused && (
-        <text x={CENTER} y={CENTER + 30} textAnchor="middle" className="fill-fg-subtle text-[11px]">
-          {focused.share.toFixed(1)}% of total
-        </text>
-      )}
-    </svg>
+          >
+            {slices.map((slice, index) => (
+              <Cell
+                key={slice.category}
+                fill={`url(#${id}-slice-${index})`}
+                opacity={active === null || active === index ? 1 : 0.3}
+                filter={active === index ? `url(#${id}-glow)` : undefined}
+                className="transition-opacity"
+              />
+            ))}
+          </Pie>
+        </PieChart>
+      </ResponsiveContainer>
+
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="max-w-[60%] truncate text-[11px] text-fg-subtle">{focused ? focused.category : 'Total'}</span>
+        <span className="font-serif text-lg text-fg tabular-nums">{formatMoney(focused ? focused.total : total)}</span>
+        {focused && <span className="text-[11px] text-fg-subtle">{focused.share.toFixed(1)}% of total</span>}
+      </div>
+    </div>
   )
 }
 
@@ -99,14 +85,14 @@ export default function CategoryPieChart({ data, colors, onExpand }) {
         <EmptyChart />
       ) : (
         <div className="flex flex-col items-center gap-4">
-          <Donut slices={slices} active={active} onActive={setActive} />
+          <Donut slices={slices} active={active} onActive={setActive} className="w-48" />
           <ul className="w-full space-y-1 text-sm" aria-label="Category totals">
             {slices.map((slice, index) => (
               <li
                 key={slice.category}
                 onMouseEnter={() => setActive(index)}
                 onMouseLeave={() => setActive(null)}
-                className={`flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-surface-2' : ''}`}
+                className={`flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-white/[0.06]' : ''}`}
               >
                 <Swatch color={slice.color} />
                 <span className="flex-1 truncate text-fg-muted">{slice.category}</span>

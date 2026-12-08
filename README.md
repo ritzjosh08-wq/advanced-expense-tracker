@@ -33,8 +33,10 @@ of realistic sample data, with no sign-up needed. You can also register your own
 - **Expenses:** add, edit, delete and filter by category and date range; export to CSV
 - **Statement import:** PDF bank statements, CSV, and Quicken / Microsoft Money exports
   (QIF, `.mif`, OFX/QFX), with a preview, automatic categories, and duplicates and income skipped
-- **Overview dashboard:** summary cards, a category pie chart and a monthly line chart; click
-  any card for an enlarged detail view with tables and explanations
+- **Overview dashboard:** summary cards, a category donut chart and a monthly line chart with
+  the forecast (Recharts); click any card for an enlarged detail view with tables and explanations
+- **Design:** frosted-glass panels over a slowly drifting aurora; text meets WCAG AA contrast,
+  and the motion stops for people who ask for reduced motion
 - **Budgets:** a monthly limit per category, with "close to limit" (80%) and "over budget" alerts
 - **Data science:**
   - *Auto-categorise:* predicts the category from the note while you type and during import
@@ -76,7 +78,7 @@ calls functions in `crud.py`. Models live in `models.py`, request and response s
 
 | Layer | Tools |
 |---|---|
-| Frontend | React 19, React Router, Vite, Tailwind CSS 4, hand-built SVG charts, oxlint |
+| Frontend | React 19, React Router, Vite, Tailwind CSS 4, Recharts, oxlint |
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2, Pydantic v2, Alembic, PyJWT, pwdlib (Argon2), pypdf |
 | Data / ML | Naive Bayes text classifier, least-squares forecasting, robust z-scores (median / MAD), all in plain Python |
 | Database | PostgreSQL (Neon in production, local Postgres or Docker in development) |
@@ -317,7 +319,7 @@ in `cli/expenses.json`).
 ## Roadmap
 
 - [x] Deployment (Render + Neon), CI, README
-- [ ] Radiant glassmorphism redesign with Recharts
+- [x] Radiant glassmorphism redesign with Recharts
 - [ ] Multi-currency support (every ISO 4217 currency, historical exchange rates)
 - [ ] Game-style "results reveal" after importing a statement
 - [ ] scikit-learn categoriser with a model report, statsmodels forecast with confidence

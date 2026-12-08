@@ -29,7 +29,7 @@ export default function Modal({ open, title, subtitle, onClose, children }) {
         if (event.target === ref.current) onClose()
       }}
       aria-labelledby="modal-title"
-      className="m-auto max-h-[92vh] w-[min(64rem,94vw)] overflow-hidden rounded-2xl border border-line-strong bg-surface p-0 text-fg shadow-2xl shadow-black/60 backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      className="m-auto max-h-[92vh] w-[min(64rem,94vw)] overflow-hidden rounded-2xl border border-line-strong bg-[#141133]/90 p-0 text-fg shadow-2xl shadow-[#7c4dff]/20 backdrop-blur-2xl backdrop:bg-[#0b0a1f]/70 backdrop:backdrop-blur-md open:animate-pop"
     >
       {open && (
         <div className="flex max-h-[92vh] flex-col">

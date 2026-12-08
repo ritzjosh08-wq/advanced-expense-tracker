@@ -9,7 +9,7 @@ export default function BudgetAlerts({ report, onManage }) {
   return (
     <div className="space-y-2" role="status">
       {over.length > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-300">
+        <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-[#2a0f2c]/85 px-4 py-3 backdrop-blur-xl text-red-300">
           <span aria-hidden="true" className="text-lg leading-6">⛔</span>
           <div className="flex-1 text-sm">
             <p className="font-semibold">Over budget this month</p>
@@ -27,7 +27,7 @@ export default function BudgetAlerts({ report, onManage }) {
         </div>
       )}
       {warning.length > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-amber-200">
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-[#2a1f12]/85 px-4 py-3 backdrop-blur-xl text-amber-200">
           <span aria-hidden="true" className="text-lg leading-6">⚠️</span>
           <div className="flex-1 text-sm">
             <p className="font-semibold">Close to budget</p>

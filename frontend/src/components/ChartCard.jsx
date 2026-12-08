@@ -4,9 +4,7 @@ export default function ChartCard({ title, subtitle, children, onExpand, classNa
   return (
     <section
       onClick={onExpand}
-      className={`group/card relative rounded-2xl border border-line bg-surface/90 p-5 transition-colors ${
-        onExpand ? 'cursor-pointer hover:border-accent/50 hover:bg-surface' : ''
-      } ${className}`}
+      className={`glass group/card relative rounded-2xl p-5 ${onExpand ? 'glow-hover cursor-pointer' : ''} ${className}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -40,7 +38,7 @@ export function Tooltip({ children, className = '' }) {
   return (
     <div
       role="tooltip"
-      className={`pointer-events-none absolute z-10 hidden rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs whitespace-nowrap text-fg shadow-xl shadow-black/40 group-hover:block group-focus:block ${className}`}
+      className={`pointer-events-none absolute z-10 hidden rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs whitespace-nowrap text-fg shadow-xl backdrop-blur-md shadow-black/40 group-hover:block group-focus:block ${className}`}
     >
       {children}
     </div>

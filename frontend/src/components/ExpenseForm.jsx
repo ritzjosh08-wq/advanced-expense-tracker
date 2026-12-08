@@ -77,7 +77,7 @@ export default function ExpenseForm({ initial, categories, onSave, onCancel, onS
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl bg-surface p-5 border border-line">
+    <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-5">
       <h2 className="text-lg font-semibold text-fg">
         {isEditing ? 'Edit expense' : 'Add expense'}
       </h2>

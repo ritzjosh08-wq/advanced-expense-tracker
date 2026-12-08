@@ -59,7 +59,7 @@ export default function ImportPanel({ onPreview, onImport }) {
   }
 
   return (
-    <section className="space-y-4 rounded-2xl bg-surface p-5 border border-line">
+    <section className="glass space-y-4 rounded-2xl p-5">
       <div>
         <h2 className="text-lg font-semibold text-fg">Import a bank statement</h2>
         <p className="text-sm text-fg-subtle">

@@ -1,26 +1,49 @@
 @import "tailwindcss";
 
 @theme {
-  /* Classic book serif for headings and figures; system sans for interface text. */
+  /* Book serif for headings and money figures; system sans for interface text. */
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 
-  /* Dark theme: near-black with a navy tint, layered panels, brass accent. */
-  --color-canvas: #070b14;
-  --color-surface: #0f1729;
-  --color-surface-2: #16213a;
-  --color-line: #24314d;
-  --color-line-strong: #33425f;
-  --color-fg: #e8ecf4;
-  --color-fg-muted: #a7b1c5;
-  --color-fg-subtle: #7c879e;
-  --color-accent: #d9b26f;
-  --color-accent-strong: #e8c88f;
-  --color-accent-ink: #1a1408;
+  /* Night sky: indigo-black base, frosted-glass panels, gold for money and actions.
+     Text colours keep WCAG AA (≥ 4.5:1) on glass and on the brightest part of the aurora. */
+  --color-canvas: #0b0a1f;
+  --color-surface: rgb(24 21 56 / 0.7);
+  --color-surface-2: #241f4f;
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-line-strong: rgb(255 255 255 / 0.18);
+  --color-fg: #f1f0ff;
+  --color-fg-muted: #c4c2e3;
+  --color-fg-subtle: #a29fca;
+  --color-accent: #e7c27d;
+  --color-accent-strong: #f3d9a4;
+  --color-accent-ink: #1d1406;
+
+  /* Aurora light. */
+  --color-aurora-violet: #7c4dff;
+  --color-aurora-magenta: #e0399b;
+  --color-aurora-blue: #2f6bff;
+  --color-aurora-teal: #17c3b2;
 
   /* Brand colours used by the logo. */
   --color-ink: #14213d;
   --color-brass: #b08d57;
   --color-brass-light: #d8c39c;
+
+  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop: pop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
 }
 
 :root {
@@ -29,28 +52,145 @@
   color: var(--color-fg);
 }
 
-/* Depth behind the content: two soft glows and a faint ledger grid. */
+/* No background on body: it would paint over the aurora layer (z-index -1).
+   The page colour comes from :root. */
 body {
   min-height: 100vh;
-  background-color: var(--color-canvas);
-  background-image:
-    radial-gradient(60rem 40rem at 0% -10%, rgb(45 98 170 / 0.18), transparent 60%),
-    radial-gradient(50rem 36rem at 110% 110%, rgb(217 178 111 / 0.10), transparent 60%),
-    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
-  background-size: auto, auto, 32px 32px, 32px 32px;
-  background-attachment: fixed;
+}
+
+/* Frosted glass panel: translucent fill, blur of the aurora behind, hairline edge and a
+   faint top highlight. Every panel uses it, so the whole app shares one material. */
+@utility glass {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 24px 48px -24px rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+/* For panels that open something: a violet glow answers the pointer. */
+@utility glow-hover {
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+  &:hover,
+  &:focus-within {
+    border-color: rgb(124 77 255 / 0.55);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 0 0 1px rgb(124 77 255 / 0.25),
+      0 18px 50px -12px rgb(124 77 255 / 0.45);
+  }
+}
+
+/* ---------- Aurora: four blurred lights drifting behind everything ----------
+   Only transform and opacity animate, so it runs on the GPU without layout work. */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 50% 120%, rgb(47 107 255 / 0.1), transparent 60%),
+    var(--color-canvas);
+}
+
+.aurora span {
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.aurora span:nth-child(1) {
+  top: -25vmax;
+  left: -15vmax;
+  background: var(--color-aurora-violet);
+  animation: drift-a 70s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(2) {
+  top: -20vmax;
+  right: -25vmax;
+  background: var(--color-aurora-magenta);
+  animation: drift-b 85s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(3) {
+  bottom: -30vmax;
+  left: 5vmax;
+  background: var(--color-aurora-blue);
+  animation: drift-c 90s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(4) {
+  bottom: -25vmax;
+  right: -10vmax;
+  background: var(--color-aurora-teal);
+  animation: drift-d 75s ease-in-out infinite alternate;
+}
+
+@keyframes drift-a {
+  to {
+    transform: translate(18vmax, 14vmax) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  to {
+    transform: translate(-20vmax, 18vmax) scale(0.9);
+  }
+}
+@keyframes drift-c {
+  to {
+    transform: translate(22vmax, -12vmax) scale(1.1);
+  }
+}
+@keyframes drift-d {
+  to {
+    transform: translate(-16vmax, -16vmax) scale(1.2);
+  }
+}
+
+/* Staggered entrance for the Overview cards, played once when the page loads. */
+.stagger > * {
+  animation: var(--animate-rise);
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 60ms;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 120ms;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 180ms;
+}
+.stagger > *:nth-child(n + 5) {
+  animation-delay: 240ms;
+}
+
+/* Recharts focus outline on the SVG wrapper is redundant: marks show their own state. */
+.recharts-wrapper .recharts-surface:focus,
+.recharts-sector:focus {
+  outline: none;
 }
 
 ::selection {
-  background: rgb(217 178 111 / 0.35);
+  background: rgb(231 194 125 / 0.35);
 }
 
+/* Motion off for people who ask for it: the aurora stays as a still image. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .aurora span {
+    animation: none !important;
   }
 }

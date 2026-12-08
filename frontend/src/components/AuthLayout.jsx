@@ -58,11 +58,7 @@ const REASONS = [
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-surface/70 px-12 py-12 lg:flex xl:px-16">
-        <div
-          className="pointer-events-none absolute -top-40 -left-40 h-[30rem] w-[30rem] rounded-full bg-accent/10 blur-3xl"
-          aria-hidden="true"
-        />
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-surface backdrop-blur-xl px-12 py-12 lg:flex xl:px-16">
         <Logo inverted />
 
         <div className="relative max-w-lg">
@@ -93,7 +89,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
       </aside>
 
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10 lg:min-h-0">
-        <div className="w-full max-w-md">
+        <div className="glass w-full max-w-md animate-rise rounded-2xl px-6 py-8 sm:px-9 sm:py-10">
           <div className="mb-8 lg:hidden">
             <Logo />
             <p className="mt-4 text-[15px] text-fg-muted">

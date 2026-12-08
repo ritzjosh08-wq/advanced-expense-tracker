@@ -19,11 +19,15 @@ export function todayISO() {
   return new Date().toLocaleDateString('en-CA')
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// Short form is fixed ("Sep 26"): browsers disagree on "Sep" and "Sept", which breaks chart axes.
 export function formatMonth(yearMonth, { long = false } = {}) {
-  return new Date(`${yearMonth}-01T00:00`).toLocaleDateString('en-GB', {
-    month: long ? 'long' : 'short',
-    year: long ? 'numeric' : '2-digit',
-  })
+  if (!long) {
+    const [year, month] = yearMonth.split('-')
+    return `${SHORT_MONTHS[Number(month) - 1]} ${year.slice(2)}`
+  }
+  return new Date(`${yearMonth}-01T00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 }
 
 export function currentMonth() {

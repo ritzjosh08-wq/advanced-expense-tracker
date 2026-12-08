@@ -3,14 +3,14 @@ import { formatDate, formatMoney } from '../utils/format'
 export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete }) {
   if (expenses.length === 0) {
     return (
-      <div className="rounded-2xl bg-surface p-8 text-center text-fg-subtle border border-line">
+      <div className="glass rounded-2xl p-8 text-center text-fg-subtle">
         {filtered ? 'No expenses match these filters.' : 'No expenses yet. Add your first one above.'}
       </div>
     )
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl bg-surface border border-line">
+    <div className="glass overflow-x-auto rounded-2xl">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line text-fg-subtle">
           <tr>

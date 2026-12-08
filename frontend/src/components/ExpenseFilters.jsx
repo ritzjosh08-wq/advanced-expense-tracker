@@ -9,7 +9,7 @@ export default function ExpenseFilters({ filters, categories, onChange }) {
   const hasFilters = Object.values(filters).some(Boolean)
 
   return (
-    <div className="flex flex-wrap items-end gap-4 rounded-2xl bg-surface p-5 border border-line">
+    <div className="flex flex-wrap items-end gap-4 glass rounded-2xl p-5">
       <label className="block min-w-40 flex-1">
         <span className="text-sm text-fg-muted">Category</span>
         <select

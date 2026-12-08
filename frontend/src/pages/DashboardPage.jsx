@@ -207,7 +207,7 @@ export default function DashboardPage() {
     <>
       <ExpenseFilters filters={filters} categories={data.categories} onChange={setFilters} />
       {filtersInvalid && (
-        <p className="rounded-lg bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+        <p className="rounded-lg border border-amber-500/30 bg-[#2a1f12]/85 px-4 py-3 text-sm text-amber-300 backdrop-blur-xl">
           The “From” date must be on or before the “To” date.
         </p>
       )}
@@ -216,7 +216,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/80 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <h1>
             <Logo size={34} />
@@ -259,7 +259,7 @@ export default function DashboardPage() {
 
       <main className="mx-auto max-w-5xl space-y-6 p-6">
         {error && (
-          <p role="alert" className="rounded-lg bg-red-500/10 px-4 py-3 text-red-300">
+          <p role="alert" className="rounded-lg border border-red-500/30 bg-[#2a0f2c]/85 px-4 py-3 text-red-300 backdrop-blur-xl">
             {error}
           </p>
         )}
@@ -270,7 +270,7 @@ export default function DashboardPage() {
         />
 
         {tab === 'overview' && (
-          <>
+          <div className="stagger space-y-6">
             {filterBar}
             <SummaryCards summary={data.summary} filtered={hasFilters} />
             <SavingsCard
@@ -288,7 +288,7 @@ export default function DashboardPage() {
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
               <AnomaliesCard anomalies={data.anomalies} onExpand={() => setDetail('anomalies')} />
             </div>
-          </>
+          </div>
         )}
 
         {tab === 'expenses' && (
@@ -309,13 +309,13 @@ export default function DashboardPage() {
               <button
                 onClick={handleExport}
                 disabled={exporting || data.expenses.length === 0}
-                className="rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm hover:bg-surface-2 disabled:opacity-50"
+                className="rounded-lg border border-line-strong bg-surface-2/60 px-4 py-2 text-sm hover:bg-surface-2 disabled:opacity-50"
               >
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
             </div>
             {loading ? (
-              <div className="rounded-2xl bg-surface p-8 text-center text-fg-subtle border border-line">
+              <div className="glass rounded-2xl p-8 text-center text-fg-subtle">
                 Loading…
               </div>
             ) : (
