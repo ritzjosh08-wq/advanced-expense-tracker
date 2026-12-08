@@ -5,7 +5,7 @@ import { formatMoney } from '../utils/format'
 import { useReducedMotion } from '../utils/useReducedMotion'
 import ChartCard, { EmptyChart } from './ChartCard'
 
-const GAP_COLOR = '#16133a' // 2px surface-coloured gap between slices
+const GAP_COLOR = 'var(--surface)' // 2px surface-coloured gap between slices
 
 // The donut itself. `active` / `onActive` link it to a legend or table.
 export function Donut({ slices, active, onActive, className = 'w-44' }) {
@@ -92,7 +92,7 @@ export default function CategoryPieChart({ data, colors, onExpand }) {
                 key={slice.category}
                 onMouseEnter={() => setActive(index)}
                 onMouseLeave={() => setActive(null)}
-                className={`flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-white/[0.06]' : ''}`}
+                className={`flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-surface-2' : ''}`}
               >
                 <Swatch color={slice.color} />
                 <span className="flex-1 truncate text-fg-muted">{slice.category}</span>

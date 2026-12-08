@@ -86,7 +86,7 @@ export default function ExpenseForm({
         {isEditing ? 'Edit expense' : 'Add expense'}
       </h2>
 
-      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+      {error && <p className="rounded-lg bg-negative/10 px-3 py-2 text-sm text-negative">{error}</p>}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -120,13 +120,13 @@ export default function ExpenseForm({
                 ? 'No rate found for this date. Enter one below.'
                 : rate && Number(amount) > 0
                   ? `≈ ${formatMoney(Number(amount) * rate, baseCurrency)} (1 ${currency} = ${Number(rate.toPrecision(5))} ${baseCurrency} on ${formatDate(expenseDate)})`
-                  : `Converted to ${baseCurrency} at the rate on the expense date.`}
+                  : `Converted to ${baseCurrency}`}
             </p>
           )}
         </div>
 
         <label className="block">
-          <span className="text-sm text-fg-muted">Note (e.g. “Tesco”)</span>
+          <span className="text-sm text-fg-muted">Note</span>
           <input
             value={note}
             onChange={(event) => setNote(event.target.value)}
@@ -175,9 +175,6 @@ export default function ExpenseForm({
               onChange={(event) => setManualRate(event.target.value)}
               className={inputClass}
             />
-            <span className="mt-1 block text-xs text-fg-subtle">
-              Leave empty to use the rate on the expense date.
-            </span>
           </label>
         )}
       </div>

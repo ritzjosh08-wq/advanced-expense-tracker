@@ -36,11 +36,11 @@ export default function ForgotPasswordPage() {
       <AuthLayout title="Check your email" footer={backToLogin}>
         <div className="space-y-4 text-[15px] leading-relaxed text-fg-muted">
           <p>
-            If <strong className="font-medium text-fg">{sentTo}</strong> is registered with
-            us, we’ve sent it a link to reset your password. The link works for 30 minutes.
+            If <strong className="font-medium text-fg">{sentTo}</strong> has an account, a
+            reset link is on its way. It expires in 30 minutes.
           </p>
           <p className="text-sm text-fg-subtle">
-            Nothing arrived after a few minutes? Check your spam folder, or{' '}
+            Nothing yet? Check spam, or{' '}
             <button
               type="button"
               onClick={() => setSentTo('')}
@@ -58,7 +58,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="Reset your password"
-      subtitle="Enter the email you registered with and we’ll send you a link to choose a new password."
+      subtitle="We’ll email you a reset link."
       footer={backToLogin}
     >
       <form onSubmit={handleSubmit} className="space-y-5">

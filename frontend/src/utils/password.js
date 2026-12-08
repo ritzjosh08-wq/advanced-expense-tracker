@@ -8,10 +8,10 @@ export function passwordStrength(password) {
   if (/[^a-zA-Z0-9]/.test(password)) score += 1
   if (password.length < 8) score = 0
   return [
-    { label: 'Too short', color: 'bg-red-600', text: 'text-red-700' },
-    { label: 'Weak', color: 'bg-red-500', text: 'text-red-700' },
-    { label: 'Fair', color: 'bg-amber-500', text: 'text-amber-700' },
-    { label: 'Good', color: 'bg-emerald-500', text: 'text-emerald-700' },
-    { label: 'Strong', color: 'bg-emerald-700', text: 'text-emerald-800' },
+    { label: 'Too short', color: 'bg-negative', text: 'text-negative' },
+    { label: 'Weak', color: 'bg-negative', text: 'text-negative' },
+    { label: 'Fair', color: 'bg-warning', text: 'text-warning' },
+    { label: 'Good', color: 'bg-positive', text: 'text-positive' },
+    { label: 'Strong', color: 'bg-positive', text: 'text-positive' },
   ].map((level, index) => ({ ...level, score: index }))[score]
 }

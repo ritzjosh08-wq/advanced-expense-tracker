@@ -88,8 +88,7 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="It takes a minute. You’ll go straight to your dashboard afterwards."
-      footer={
+            footer={
         <>
           Already have an account?{' '}
           <Link to="/login" className="font-medium text-accent underline underline-offset-4">
@@ -150,7 +149,7 @@ export default function RegisterPage() {
                   form.occupation === option.value
                     ? 'border-accent ring-1 ring-accent bg-accent/10'
                     : errors.occupation
-                      ? 'border-red-400'
+                      ? 'border-negative'
                       : 'border-line-strong hover:border-fg-subtle'
                 }`}
               >
@@ -167,7 +166,7 @@ export default function RegisterPage() {
               </label>
             ))}
           </div>
-          {errors.occupation && <p className="mt-1.5 text-sm text-red-300">{errors.occupation}</p>}
+          {errors.occupation && <p className="mt-1.5 text-sm text-negative">{errors.occupation}</p>}
         </fieldset>
 
         <TextField

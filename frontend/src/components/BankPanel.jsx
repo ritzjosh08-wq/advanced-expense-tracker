@@ -48,7 +48,7 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
       if (!linked) return // closed without connecting
       const connection = await onLinked(linked.publicToken, linked.institution)
       setStatus(await onStatus())
-      setMessage(`Connected ${connection.provider}. Press “Sync now” to bring in your spending.`)
+      setMessage(`Connected ${connection.provider}.`)
     })
 
   const sync = () =>
@@ -57,7 +57,7 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
       setStatus(await onStatus())
       if (result.imported > 0) setReveal(result)
       const loading = result.still_loading
-        ? ' Your bank is still sending older transactions, so sync again in a minute.'
+        ? ' Older transactions are still loading; sync again shortly.'
         : ''
       setMessage(
         (result.imported > 0
@@ -71,44 +71,38 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
     run(`remove-${connection.id}`, async () => {
       await onDisconnect(connection.id)
       setStatus(await onStatus())
-      setMessage(`Disconnected ${connection.provider}. Expenses already synced are kept.`)
+      setMessage(`Disconnected ${connection.provider}.`)
     })
 
   if (!status) return null
   const connections = status.connections ?? []
 
   return (
-    <section className="glass space-y-4 rounded-2xl p-5">
+    <section className="panel space-y-4 p-5">
       {reveal && (
         <Suspense fallback={null}>
           <ImportReveal result={reveal} colors={colors} onClose={() => setReveal(null)} />
         </Suspense>
       )}
-      <div>
-        <h2 className="text-lg font-semibold text-fg">Connect your bank</h2>
-        <p className="text-sm text-fg-subtle">
-          Sync card and account spending straight from your bank with Open Banking, instead of
-          uploading statements. Money in is skipped and nothing is added twice.
-        </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-fg">Bank sync</h2>
+        {status.sandbox && status.enabled && <span className="text-xs text-fg-subtle">Plaid Sandbox</span>}
       </div>
 
       {status.unreachable ? (
         <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
-          Bank connections couldn’t be checked just now (the server may be starting up). Reload
-          the page in a moment.
+          Couldn’t reach the server. Reload in a moment.
         </p>
       ) : !status.enabled ? (
         <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
-          Bank connections aren’t switched on for this site yet. Statement upload below works as
-          usual.
+          Not available on this site.
         </p>
       ) : (
         <>
           {status.sandbox && (
             <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
-              This is Plaid’s test environment: pick any bank and sign in with{' '}
-              <strong className="text-fg">user_good</strong> /{' '}
-              <strong className="text-fg">pass_good</strong>. No real bank data is used.
+              Test login: <strong className="text-fg">user_good</strong> /{' '}
+              <strong className="text-fg">pass_good</strong>
             </p>
           )}
 
@@ -160,9 +154,9 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
         </>
       )}
 
-      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+      {error && <p className="rounded-lg bg-negative/10 px-3 py-2 text-sm text-negative">{error}</p>}
       {message && (
-        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">{message}</p>
+        <p className="rounded-lg bg-positive/10 px-3 py-2 text-sm text-positive">{message}</p>
       )}
     </section>
   )

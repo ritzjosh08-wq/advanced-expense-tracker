@@ -37,15 +37,8 @@ export default function AssistantPanel({ status, onAsk }) {
   if (!status.enabled) {
     return (
       <section className="glass max-w-2xl space-y-3 rounded-2xl p-6">
-        <h2 className="font-serif text-2xl text-fg">Ask your data</h2>
-        <p className="text-fg-muted">
-          Ask questions about your spending in plain English, like “how much did I spend on takeaways
-          in November?”, and get answers worked out from your own expenses.
-        </p>
-        <p className="text-sm text-fg-subtle">
-          This isn’t switched on for this site yet. It needs an Anthropic API key on the server
-          (<code className="text-fg-muted">ANTHROPIC_API_KEY</code>); see the README.
-        </p>
+        <h2 className="font-serif text-2xl text-fg">Ask</h2>
+        <p className="text-sm text-fg-subtle">Not available on this site.</p>
       </section>
     )
   }
@@ -76,16 +69,13 @@ export default function AssistantPanel({ status, onAsk }) {
   return (
     <section className="glass flex flex-col rounded-2xl p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-serif text-2xl text-fg">Ask your data</h2>
-        <p className="text-xs text-fg-subtle">
-          Answers come from your own expenses · up to {status.hourly_limit} questions an hour
-        </p>
+        <h2 className="font-serif text-2xl text-fg">Ask</h2>
+        <p className="text-xs text-fg-subtle tabular-nums">{status.hourly_limit} questions / hour</p>
       </div>
 
       <div className="mt-4 min-h-64 space-y-4" aria-live="polite">
         {turns.length === 0 && (
           <div className="space-y-3">
-            <p className="text-fg-muted">Try one of these, or ask your own question:</p>
             <div className="flex flex-wrap gap-2">
               {SUGGESTIONS.map((suggestion) => (
                 <button
@@ -108,7 +98,7 @@ export default function AssistantPanel({ status, onAsk }) {
             </p>
           ) : (
             <div key={i} className="max-w-[90%]">
-              <p className="whitespace-pre-line rounded-2xl rounded-bl-md border border-line bg-white/[0.04] px-4 py-3 leading-relaxed text-fg">
+              <p className="whitespace-pre-line rounded-2xl rounded-bl-md border border-line bg-surface-2/60 px-4 py-3 leading-relaxed text-fg">
                 {turn.content}
               </p>
               {turn.tools?.length > 0 && (
@@ -121,7 +111,7 @@ export default function AssistantPanel({ status, onAsk }) {
         )}
 
         {asking && (
-          <p className="w-fit rounded-2xl rounded-bl-md border border-line bg-white/[0.04] px-4 py-3 text-fg-subtle">
+          <p className="w-fit rounded-2xl rounded-bl-md border border-line bg-surface-2/60 px-4 py-3 text-fg-subtle">
             Looking through your expenses…
           </p>
         )}
@@ -129,7 +119,7 @@ export default function AssistantPanel({ status, onAsk }) {
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-300">
+        <p role="alert" className="mt-3 text-sm text-negative">
           {error}
         </p>
       )}
@@ -161,10 +151,7 @@ export default function AssistantPanel({ status, onAsk }) {
           Ask
         </button>
       </form>
-      <p className="mt-2 text-xs text-fg-subtle">
-        Your question and the figures needed to answer it are sent to Anthropic’s Claude to write the
-        answer. It reads your data but can’t change anything.
-      </p>
+      <p className="mt-2 text-xs text-fg-subtle">Answered by Claude from your data. Read-only.</p>
     </section>
   )
 }

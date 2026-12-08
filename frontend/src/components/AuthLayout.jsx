@@ -20,10 +20,9 @@ function Icon({ children }) {
   )
 }
 
-const REASONS = [
+const FEATURES = [
   {
-    title: 'See every pound',
-    text: 'Upload a bank statement (PDF, CSV or Quicken) and each expense is sorted into a category for you.',
+    title: 'Spending',
     icon: (
       <>
         <path d="M12 3v9l7.8 4.5" />
@@ -32,8 +31,7 @@ const REASONS = [
     ),
   },
   {
-    title: 'Stay inside your limits',
-    text: 'Set a monthly budget for each category and get a warning before you overspend, not after.',
+    title: 'Budgets',
     icon: (
       <>
         <path d="M4 18a8 8 0 1 1 16 0" />
@@ -42,8 +40,7 @@ const REASONS = [
     ),
   },
   {
-    title: 'Save with a plan',
-    text: 'See next month’s spending forecast, how much you can put aside, and where to cut back.',
+    title: 'Markets and portfolio',
     icon: (
       <>
         <path d="M4 17l5-5 4 3 7-8" />
@@ -53,48 +50,35 @@ const REASONS = [
   },
 ]
 
-// Split screen: on the left, why the app helps; on the right, the form.
+// Split screen: on the left, the product; on the right, the form.
 // On small screens only the logo and the form are shown.
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-surface backdrop-blur-xl px-12 py-12 lg:flex xl:px-16">
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-surface px-12 py-12 lg:flex xl:px-16">
         <Logo inverted />
 
         <div className="relative max-w-lg">
-          <h2 className="font-serif text-[2.75rem] leading-[1.12] text-fg">
-            Where did last month’s money go?
+          <h2 className="font-serif text-[2.5rem] leading-[1.15] text-fg">
+            Your money, in one ledger.
           </h2>
-          <p className="mt-5 text-[17px] leading-relaxed text-fg-muted">
-            Most of us only find out when the balance is lower than expected. Expense Tracker
-            shows you where your money goes, so you can decide where it should go next.
-          </p>
-
-          <ul className="mt-10 space-y-6">
-            {REASONS.map((reason) => (
-              <li key={reason.title} className="flex gap-4">
-                <Icon>{reason.icon}</Icon>
-                <div>
-                  <p className="font-serif text-lg text-fg">{reason.title}</p>
-                  <p className="mt-1 text-[15px] leading-relaxed text-fg-muted">{reason.text}</p>
-                </div>
+          <ul className="mt-10 space-y-4">
+            {FEATURES.map((feature) => (
+              <li key={feature.title} className="flex items-center gap-4">
+                <Icon>{feature.icon}</Icon>
+                <span className="text-lg text-fg">{feature.title}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <p className="relative text-sm text-fg-subtle">
-          Built for students and employees managing their own money.
-        </p>
+        <span aria-hidden="true" />
       </aside>
 
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10 lg:min-h-0">
-        <div className="glass w-full max-w-md animate-rise rounded-2xl px-6 py-8 sm:px-9 sm:py-10">
+        <div className="panel w-full max-w-md animate-rise px-6 py-8 sm:px-9 sm:py-10">
           <div className="mb-8 lg:hidden">
             <Logo />
-            <p className="mt-4 text-[15px] text-fg-muted">
-              See where your money goes, stay inside your budgets and save with a plan.
-            </p>
           </div>
           <h1 className="font-serif text-3xl text-fg">{title}</h1>
           {subtitle && <p className="mt-2 text-[15px] text-fg-muted">{subtitle}</p>}

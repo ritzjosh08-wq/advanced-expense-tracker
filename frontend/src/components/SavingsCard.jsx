@@ -47,7 +47,7 @@ export function IncomeForm({ income, onSave, compact = false }) {
           {saving ? 'Saving…' : 'Save income'}
         </button>
       </div>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-negative">{error}</p>}
     </form>
   )
 }
@@ -64,7 +64,7 @@ export default function SavingsCard({ plan, onSaveIncome, onExpand }) {
       title="Savings plan"
       subtitle={`For ${formatMonth(plan.month, { long: true })}`}
       onExpand={onExpand}
-      className="border-accent/30 bg-gradient-to-br from-surface to-surface-2/80"
+      className="border-accent/30 bg-surface"
     >
       <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="space-y-3">
@@ -72,7 +72,7 @@ export default function SavingsCard({ plan, onSaveIncome, onExpand }) {
             <>
               <p className="text-sm text-fg-muted">You could save</p>
               <p
-                className={`font-serif text-5xl tabular-nums ${Number(headline) >= 0 ? 'text-accent' : 'text-red-300'}`}
+                className={`font-serif text-5xl tabular-nums ${Number(headline) >= 0 ? 'text-accent' : 'text-negative'}`}
               >
                 {formatMoney(headline)}
               </p>
@@ -125,7 +125,7 @@ export default function SavingsCard({ plan, onSaveIncome, onExpand }) {
                       Keep <span className="text-fg">{item.category}</span> under{' '}
                       {formatMoney(item.suggested_limit)}
                     </span>
-                    <span className="shrink-0 font-medium text-emerald-300 tabular-nums">
+                    <span className="shrink-0 font-medium text-positive tabular-nums">
                       +{formatMoney(item.saving)}
                     </span>
                   </li>
@@ -135,7 +135,7 @@ export default function SavingsCard({ plan, onSaveIncome, onExpand }) {
           ) : (
             plan.based_on_months > 0 && (
               <p className="text-sm text-fg-subtle">
-                No obvious cut-backs: your spending is in line with your usual months.
+                No cut-backs found.
               </p>
             )
           )}

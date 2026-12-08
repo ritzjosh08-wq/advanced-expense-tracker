@@ -1,174 +1,235 @@
 @import "tailwindcss";
 
-@theme {
-  /* Book serif for headings and money figures; system sans for interface text. */
+/* Warm charcoal and brown. Every colour is a CSS variable set per theme below, and the
+   Tailwind tokens point at them, so `bg-surface`, `text-fg` etc. follow the theme.
+   Text tokens keep WCAG AA (>= 4.5:1) on canvas, surface and surface-2 in both themes. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #211c19; /* charcoal-espresso */
+  --surface: #2e2621; /* mocha */
+  --surface-2: #3b312a; /* walnut: inputs, table heads */
+  --surface-3: #4a3c33;
+  --line: rgb(237 227 215 / 0.09);
+  --line-strong: rgb(237 227 215 / 0.17);
+  --fg: #ede3d7;
+  --fg-muted: #c9b8a6;
+  --fg-subtle: #ad9b8e;
+  --accent: #c9a06b; /* soft gold-copper */
+  --accent-strong: #d9b583;
+  --accent-ink: #211710;
+  --positive: #93b48a; /* muted sage */
+  --negative: #d9877a; /* muted brick */
+  --warning: #d4ac62;
+  --grid: rgb(237 227 215 / 0.08);
+  --shadow: 0 1px 0 rgb(255 240 225 / 0.03) inset, 0 12px 32px -18px rgb(0 0 0 / 0.55);
+  /* Chart series: validated for colour-blind separation on --surface (dataviz checks). */
+  --series-1: #d07e3f;
+  --series-2: #4f8fd0;
+  --series-3: #6fa34f;
+  --series-4: #b46ba8;
+  --series-5: #b8901f;
+  --series-6: #2fa38f;
+  --series-7: #d0605a;
+  --series-8: #8c7bd6;
+  --series-other: #8a7d72;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #eee6db; /* sand */
+  --surface: #f8f3ec; /* cream */
+  --surface-2: #e8ddcf;
+  --surface-3: #dccebd;
+  --line: rgb(42 32 26 / 0.1);
+  --line-strong: rgb(42 32 26 / 0.2);
+  --fg: #2a201a;
+  --fg-muted: #5a4a3f;
+  --fg-subtle: #6a594d;
+  --accent: #85552b; /* copper */
+  --accent-strong: #6f4620;
+  --accent-ink: #fbf6ef;
+  --positive: #3b6936;
+  --negative: #a3412f;
+  --warning: #7e5a0e;
+  --grid: rgb(42 32 26 / 0.09);
+  --shadow: 0 1px 2px rgb(60 40 25 / 0.06), 0 10px 28px -18px rgb(60 40 25 / 0.25);
+  --series-1: #b5622a;
+  --series-2: #2f6fb3;
+  --series-3: #4e8530;
+  --series-4: #965089;
+  --series-5: #946f0c;
+  --series-6: #00826d;
+  --series-7: #b5433e;
+  --series-8: #6b5bc0;
+  --series-other: #85776c;
+}
+
+@theme inline {
+  /* Book serif for headings and large figures; system sans for interface text. */
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 
-  /* Night sky: indigo-black base, frosted-glass panels, gold for money and actions.
-     Text colours keep WCAG AA (≥ 4.5:1) on glass and on the brightest part of the aurora. */
-  --color-canvas: #0b0a1f;
-  --color-surface: rgb(24 21 56 / 0.7);
-  --color-surface-2: #241f4f;
-  --color-line: rgb(255 255 255 / 0.1);
-  --color-line-strong: rgb(255 255 255 / 0.18);
-  --color-fg: #f1f0ff;
-  --color-fg-muted: #c4c2e3;
-  --color-fg-subtle: #a29fca;
-  --color-accent: #e7c27d;
-  --color-accent-strong: #f3d9a4;
-  --color-accent-ink: #1d1406;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
 
-  /* Aurora light. */
-  --color-aurora-violet: #7c4dff;
-  --color-aurora-magenta: #e0399b;
-  --color-aurora-blue: #2f6bff;
-  --color-aurora-teal: #17c3b2;
-
-  /* Brand colours used by the logo. */
-  --color-ink: #14213d;
-  --color-brass: #b08d57;
-  --color-brass-light: #d8c39c;
-
-  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  --animate-pop: pop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop: pop 0.24s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(14px);
+      transform: translateY(6px);
     }
   }
   @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(6px) scale(0.985);
     }
   }
 }
 
 :root {
-  color-scheme: dark;
-  background-color: var(--color-canvas);
-  color: var(--color-fg);
+  background-color: var(--canvas);
+  color: var(--fg);
 }
 
-/* No background on body: it would paint over the aurora layer (z-index -1).
-   The page colour comes from :root. */
+/* A faint warm light from the top and a whisper of grain: depth without decoration. */
 body {
   min-height: 100vh;
+  background:
+    radial-gradient(90% 60% at 50% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    var(--canvas);
 }
-
-/* Frosted glass panel: translucent fill, blur of the aurora behind, hairline edge and a
-   faint top highlight. Every panel uses it, so the whole app shares one material. */
-@utility glass {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 24px 48px -24px rgb(0 0 0 / 0.6);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-}
-
-/* For panels that open something: a violet glow answers the pointer. */
-@utility glow-hover {
-  transition:
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
-  &:hover,
-  &:focus-within {
-    border-color: rgb(124 77 255 / 0.55);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.08),
-      0 0 0 1px rgb(124 77 255 / 0.25),
-      0 18px 50px -12px rgb(124 77 255 / 0.45);
-  }
-}
-
-/* ---------- Aurora: four blurred lights drifting behind everything ----------
-   Only transform and opacity animate, so it runs on the GPU without layout work. */
-.aurora {
+body::before {
+  content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
-  overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(120% 80% at 50% 120%, rgb(47 107 255 / 0.1), transparent 60%),
-    var(--color-canvas);
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.aurora span {
-  position: absolute;
-  width: 60vmax;
-  height: 60vmax;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.55;
-  will-change: transform;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.aurora span:nth-child(1) {
-  top: -25vmax;
-  left: -15vmax;
-  background: var(--color-aurora-violet);
-  animation: drift-a 70s ease-in-out infinite alternate;
-}
-.aurora span:nth-child(2) {
-  top: -20vmax;
-  right: -25vmax;
-  background: var(--color-aurora-magenta);
-  animation: drift-b 85s ease-in-out infinite alternate;
-}
-.aurora span:nth-child(3) {
-  bottom: -30vmax;
-  left: 5vmax;
-  background: var(--color-aurora-blue);
-  animation: drift-c 90s ease-in-out infinite alternate;
-}
-.aurora span:nth-child(4) {
-  bottom: -25vmax;
-  right: -10vmax;
-  background: var(--color-aurora-teal);
-  animation: drift-d 75s ease-in-out infinite alternate;
+/* ---------- Shared building blocks ---------- */
+
+/* Card / panel: one material for every surface. */
+@utility panel {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow);
 }
 
-@keyframes drift-a {
-  to {
-    transform: translate(18vmax, 14vmax) scale(1.15);
-  }
+/* Same material without the radius (markup sets its own). */
+@utility glass {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
-@keyframes drift-b {
-  to {
-    transform: translate(-20vmax, 18vmax) scale(0.9);
-  }
-}
-@keyframes drift-c {
-  to {
-    transform: translate(22vmax, -12vmax) scale(1.1);
-  }
-}
-@keyframes drift-d {
-  to {
-    transform: translate(-16vmax, -16vmax) scale(1.2);
+
+/* For panels that open something: the edge warms on hover and focus. */
+@utility glow-hover {
+  transition: border-color 0.2s ease;
+  &:hover,
+  &:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
 }
 
-/* Staggered entrance for the Overview cards, played once when the page loads. */
+@utility btn-primary {
+  border-radius: 0.5rem;
+  background-color: var(--accent);
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  color: var(--accent-ink);
+  transition: background-color 0.15s ease;
+  &:hover:not(:disabled) {
+    background-color: var(--accent-strong);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+@utility btn-secondary {
+  border-radius: 0.5rem;
+  border: 1px solid var(--line-strong);
+  padding: 0.5rem 1rem;
+  color: var(--fg);
+  transition: background-color 0.15s ease;
+  &:hover:not(:disabled) {
+    background-color: var(--surface-2);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+@utility notice-positive {
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--positive) 30%, transparent);
+  background-color: color-mix(in srgb, var(--positive) 10%, transparent);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--positive);
+}
+
+@utility notice-negative {
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--negative) 30%, transparent);
+  background-color: color-mix(in srgb, var(--negative) 10%, transparent);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--negative);
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface-2);
+  padding: 0.5rem 0.75rem;
+  color: var(--fg);
+  &::placeholder {
+    color: var(--fg-subtle);
+  }
+  &:focus {
+    border-color: var(--accent);
+    outline: none;
+  }
+}
+
+/* Overview cards come in once, gently, when the page loads. */
 .stagger > * {
   animation: var(--animate-rise);
 }
 .stagger > *:nth-child(2) {
-  animation-delay: 60ms;
+  animation-delay: 40ms;
 }
 .stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.stagger > *:nth-child(n + 4) {
   animation-delay: 120ms;
-}
-.stagger > *:nth-child(4) {
-  animation-delay: 180ms;
-}
-.stagger > *:nth-child(n + 5) {
-  animation-delay: 240ms;
 }
 
 /* Recharts focus outline on the SVG wrapper is redundant: marks show their own state. */
@@ -178,10 +239,9 @@ body {
 }
 
 ::selection {
-  background: rgb(231 194 125 / 0.35);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-/* Motion off for people who ask for it: the aurora stays as a still image. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -190,53 +250,4 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .aurora span {
-    animation: none !important;
-  }
-}
-
-/* Shared building blocks. */
-@utility panel {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 0.75rem;
-}
-@utility btn-primary {
-  border-radius: 0.5rem;
-  background-color: var(--color-accent);
-  padding: 0.5rem 1rem;
-  font-weight: 500;
-  color: var(--color-accent-ink);
-  &:hover {
-    background-color: var(--color-accent-strong);
-  }
-  &:disabled {
-    opacity: 0.5;
-  }
-}
-@utility btn-secondary {
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-line-strong);
-  padding: 0.5rem 1rem;
-  color: var(--color-fg);
-  &:hover {
-    background-color: var(--color-surface-2);
-  }
-  &:disabled {
-    opacity: 0.5;
-  }
-}
-@utility notice-positive {
-  border-radius: 0.5rem;
-  background-color: rgb(16 185 129 / 0.1);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: rgb(110 231 183);
-}
-@utility notice-negative {
-  border-radius: 0.5rem;
-  background-color: rgb(239 68 68 / 0.1);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: rgb(252 165 165);
 }

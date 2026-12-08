@@ -19,7 +19,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthLayout
         title="This link isn’t complete"
-        subtitle="Open the link from your email again, or request a new one."
+        subtitle="Request a new link."
         footer={
           <Link to="/forgot-password" className="font-medium text-accent underline underline-offset-4">
             Request a new link
@@ -52,7 +52,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthLayout
       title="Choose a new password"
-      subtitle="You’ll be logged out everywhere else once it’s changed."
+      subtitle="Other sessions will be signed out."
       footer={
         <Link to="/forgot-password" className="font-medium text-accent underline underline-offset-4">
           Request a new link

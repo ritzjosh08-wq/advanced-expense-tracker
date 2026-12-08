@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { passwordStrength } from '../utils/password'
 
 export const inputClass =
-  'block w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-[15px] text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none aria-invalid:border-red-400'
+  'block w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-[15px] text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none aria-invalid:border-negative'
 
 export function Field({ label, hint, error, action, children }) {
   return (
@@ -13,7 +13,7 @@ export function Field({ label, hint, error, action, children }) {
       </div>
       {children}
       {error ? (
-        <p className="mt-1.5 text-sm text-red-300">{error}</p>
+        <p className="mt-1.5 text-sm text-negative">{error}</p>
       ) : (
         hint && <p className="mt-1.5 text-sm text-fg-subtle">{hint}</p>
       )}
@@ -80,7 +80,7 @@ export function SubmitButton({ busy, busyLabel = 'Please wait…', children }) {
 export function FormError({ children }) {
   if (!children) return null
   return (
-    <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-300">
+    <p role="alert" className="rounded-md border border-negative/30 bg-negative/10 px-3 py-2.5 text-sm text-negative">
       {children}
     </p>
   )

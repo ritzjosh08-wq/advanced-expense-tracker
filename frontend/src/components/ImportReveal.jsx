@@ -2,9 +2,12 @@ import confetti from 'canvas-confetti'
 import { animate, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_CARDS, REVEAL_TIMING, themeFor } from '../config/importReveal'
-import { colorFor, SERIES_COLORS } from '../utils/colors'
+import { colorFor } from '../utils/colors'
 import { formatMoney } from '../utils/format'
 import { useReducedMotion } from '../utils/useReducedMotion'
+
+// Copper and gold flecks (canvas-confetti needs real colours, not CSS variables).
+const CONFETTI = ['#c9a06b', '#d9b583', '#b5622a', '#ede3d7']
 
 const SOUND_KEY = 'expense-tracker-reveal-sound'
 
@@ -89,7 +92,7 @@ export default function ImportReveal({ result, colors, onClose }) {
     at(end + REVEAL_TIMING.confettiAfterLastCard, () => {
       setFinished(true)
       const burst = confetti.create(canvasRef.current, { resize: true })
-      burst({ particleCount: 90, spread: 75, origin: { y: 0.35 }, colors: SERIES_COLORS })
+      burst({ particleCount: 60, spread: 70, origin: { y: 0.35 }, colors: CONFETTI, scalar: 0.8 })
     })
     return () => {
       counting.stop()
@@ -123,7 +126,7 @@ export default function ImportReveal({ result, colors, onClose }) {
       onCancel={handleCancel}
       aria-labelledby="reveal-title"
       aria-describedby="reveal-summary"
-      className="m-auto max-h-[92vh] w-[min(46rem,94vw)] overflow-hidden rounded-2xl border border-line-strong bg-[#141133]/92 p-0 text-fg shadow-2xl shadow-[#7c4dff]/25 backdrop-blur-2xl backdrop:bg-[#0b0a1f]/75 backdrop:backdrop-blur-md"
+      className="m-auto max-h-[92vh] w-[min(46rem,94vw)] overflow-hidden rounded-2xl border border-line-strong bg-surface p-0 text-fg shadow-2xl shadow-black/30 backdrop:bg-black/60 backdrop:backdrop-blur-md"
     >
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
       <div className="relative flex max-h-[92vh] flex-col overflow-y-auto px-6 py-7 sm:px-9">
@@ -153,7 +156,7 @@ export default function ImportReveal({ result, colors, onClose }) {
                 initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.92, rotate: index % 2 ? 1.5 : -1.5 }}
                 animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 22 }}
-                className="rounded-xl border border-line bg-white/[0.05] p-4"
+                className="rounded-xl border border-line bg-surface-2/60 p-4"
                 style={color ? { borderColor: `${color}66` } : undefined}
               >
                 <div className="flex items-start gap-3">
@@ -171,13 +174,13 @@ export default function ImportReveal({ result, colors, onClose }) {
                     </p>
                   </div>
                 </div>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden="true">
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
                   <motion.div
                     initial={reducedMotion ? false : { width: 0 }}
                     animate={{ width: `${Math.max(share * 100, 2)}%` }}
                     transition={{ duration: 0.6, delay: 0.1, ease: 'easeOut' }}
                     className="h-full rounded-full"
-                    style={{ backgroundColor: color ?? '#7c879e' }}
+                    style={{ backgroundColor: color ?? 'var(--series-other)' }}
                   />
                 </div>
               </motion.li>

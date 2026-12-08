@@ -14,11 +14,11 @@ import { formatMoney, formatMonth } from '../utils/format'
 import { useReducedMotion } from '../utils/useReducedMotion'
 import ChartCard, { EmptyChart } from './ChartCard'
 
-const LINE_COLOR = '#338ced'
-const PROJECTION_COLOR = '#e7c27d'
-const SURFACE = '#16133a'
-const GRID = 'rgb(255 255 255 / 0.08)'
-const TICK = { fill: '#a29fca', fontSize: 11 }
+const LINE_COLOR = 'var(--accent)'
+const PROJECTION_COLOR = 'var(--fg-muted)'
+const SURFACE = 'var(--surface)'
+const GRID = 'var(--grid)'
+const TICK = { fill: 'var(--fg-subtle)', fontSize: 11 }
 
 function axisMoney(value) {
   return formatMoney(value).replace(/\.00$/, '')
@@ -29,7 +29,7 @@ function ChartTooltip({ active, payload }) {
   const row = payload[0].payload
   const value = row.projected ? row.forecast : row.total
   return (
-    <div className="rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs text-fg shadow-xl shadow-black/40 backdrop-blur-md">
+    <div className="rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs text-fg shadow-xl shadow-black/40">
       <strong>{formatMonth(row.month, { long: true })}</strong>
       {row.projected && ' (forecast)'}
       <br />
@@ -118,7 +118,7 @@ export function LineChart({ months, projection, height = 220 }) {
               axisLine={false}
               width={58}
             />
-            <Tooltip content={<ChartTooltip />} cursor={{ stroke: '#a29fca', strokeWidth: 1 }} />
+            <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--fg-subtle)', strokeWidth: 1 }} />
             <Area
               type="monotone"
               dataKey="total"

@@ -13,6 +13,7 @@ import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
 import ImportPanel from '../components/ImportPanel'
 import Logo from '../components/Logo'
+import ThemeToggle from '../components/ThemeToggle'
 import { AnomaliesCard, ForecastCard, PersonaCard } from '../components/InsightCards'
 import Modal from '../components/Modal'
 import {
@@ -267,8 +268,8 @@ export default function DashboardPage() {
     <>
       <ExpenseFilters filters={filters} categories={data.categories} onChange={setFilters} />
       {filtersInvalid && (
-        <p className="rounded-lg border border-amber-500/30 bg-[#2a1f12]/85 px-4 py-3 text-sm text-amber-300 backdrop-blur-xl">
-          The “From” date must be on or before the “To” date.
+        <p className="rounded-lg border border-warning/30 bg-surface px-4 py-3 text-sm text-warning">
+          “From” must be on or before “To”.
         </p>
       )}
     </>
@@ -276,7 +277,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/95">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <h1>
             <Logo size={34} />
@@ -291,7 +292,7 @@ export default function DashboardPage() {
               <span className="block text-fg-subtle">{user?.email}</span>
             </span>
             <label className="flex items-center gap-2 text-sm text-fg-subtle">
-              <span className="hidden md:inline">Show amounts in</span>
+              <span className="sr-only">Base currency</span>
               <CurrencySelect
                 value={baseCurrency}
                 onChange={handleBaseCurrency}
@@ -301,6 +302,7 @@ export default function DashboardPage() {
                 className="w-20 rounded-lg border border-line-strong bg-surface-2 px-2 py-1 text-fg"
               />
             </label>
+            <ThemeToggle />
             <button
               onClick={logout}
               className="rounded-lg border border-line-strong px-3 py-1 text-sm hover:bg-surface-2"
@@ -330,7 +332,7 @@ export default function DashboardPage() {
 
       <main className="mx-auto max-w-5xl space-y-6 p-6">
         {error && (
-          <p role="alert" className="rounded-lg border border-red-500/30 bg-[#2a0f2c]/85 px-4 py-3 text-red-300 backdrop-blur-xl">
+          <p role="alert" className="rounded-lg border border-negative/30 bg-surface px-4 py-3 text-negative">
             {error}
           </p>
         )}
@@ -452,7 +454,7 @@ export default function DashboardPage() {
         {detail === 'anomalies' && <AnomaliesDetail anomalies={data.anomalies} />}
         {detail === 'persona' && <PersonaDetail persona={learned.persona} />}
         {detail === 'savings' && (
-          <SavingsDetail plan={data.savings} occupation={user?.occupation} onSaveIncome={handleSaveIncome} />
+          <SavingsDetail plan={data.savings} onSaveIncome={handleSaveIncome} />
         )}
       </Modal>
     </div>

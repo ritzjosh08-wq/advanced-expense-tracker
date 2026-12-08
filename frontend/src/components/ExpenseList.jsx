@@ -50,7 +50,7 @@ export default function ExpenseList({ expenses, filtered = false, onEdit, onDele
                 <button
                   type="button"
                   onClick={() => onDelete(expense)}
-                  className="text-red-400 hover:text-red-300"
+                  className="text-negative hover:text-negative"
                 >
                   Delete
                 </button>

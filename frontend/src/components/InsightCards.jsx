@@ -13,12 +13,12 @@ export function ForecastCard({ forecast, onExpand }) {
       onExpand={onExpand}
     >
       {forecast.predicted == null ? (
-        <EmptyChart>Add at least one full month of expenses to get a forecast.</EmptyChart>
+        <EmptyChart>Needs one full month of expenses.</EmptyChart>
       ) : (
         <div className="space-y-2">
           <p className="font-serif text-4xl text-fg tabular-nums">{formatMoney(forecast.predicted)}</p>
           {change && (
-            <p className={`text-sm ${change.amount > 0 ? 'text-red-300' : 'text-emerald-300'}`}>
+            <p className={`text-sm ${change.amount > 0 ? 'text-negative' : 'text-positive'}`}>
               {change.amount > 0 ? '▲' : '▼'} {formatMoney(Math.abs(change.amount))} (
               {Math.abs(change.percent).toFixed(0)}%) on last month
             </p>
@@ -57,7 +57,7 @@ export function AnomalyItem({ item }) {
       </span>
       <span className="shrink-0 text-right">
         <span className="block font-medium text-fg tabular-nums">{formatMoney(item.expense.amount)}</span>
-        <span className="block text-xs text-amber-300">{item.ratio}× usual</span>
+        <span className="block text-xs text-warning">{item.ratio}× usual</span>
       </span>
     </li>
   )
@@ -66,7 +66,7 @@ export function AnomalyItem({ item }) {
 export function AnomaliesCard({ anomalies, onExpand }) {
   const shown = anomalies.slice(0, 3)
   return (
-    <ChartCard title="Unusual expenses" subtitle="Much larger than usual for their category" onExpand={onExpand}>
+    <ChartCard title="Unusual expenses" subtitle="Outliers by category" onExpand={onExpand}>
       {shown.length === 0 ? (
         <EmptyChart>Nothing unusual right now.</EmptyChart>
       ) : (
@@ -89,7 +89,7 @@ export function PersonaCard({ persona, onExpand }) {
   if (!persona) return null
   const ready = persona.status === 'ok'
   return (
-    <ChartCard title="Your spending persona" subtitle="Who you spend like" onExpand={ready ? onExpand : undefined}>
+    <ChartCard title="Spending persona" onExpand={ready ? onExpand : undefined}>
       {ready ? (
         <div className="space-y-2">
           <p className="font-serif text-3xl text-fg">{persona.persona}</p>

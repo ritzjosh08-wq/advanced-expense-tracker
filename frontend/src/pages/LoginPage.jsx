@@ -63,8 +63,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Log in"
-      subtitle="Welcome back. Log in to see your spending, budgets and savings plan."
-      footer={
+            footer={
         <>
           New to Expense Tracker?{' '}
           <Link to="/register" className="font-medium text-accent underline underline-offset-4">
@@ -75,7 +74,7 @@ export default function LoginPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5" noValidate={false}>
         {notice && (
-          <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-300">
+          <p role="status" className="rounded-md border border-positive/30 bg-positive/10 px-3 py-2.5 text-sm text-positive">
             {notice}
           </p>
         )}
@@ -124,11 +123,8 @@ export default function LoginPage() {
               disabled={demoBusy}
               className="w-full rounded-lg border border-accent/50 px-4 py-2.5 font-medium text-accent hover:bg-accent/10 disabled:opacity-60"
             >
-              {demoBusy ? 'Opening the demo…' : 'Explore the live demo'}
+              {demoBusy ? 'Opening…' : 'Explore the live demo'}
             </button>
-            <p className="text-center text-xs text-fg-subtle">
-              No sign-up needed: a shared account with sample data.
-            </p>
           </div>
         )}
       </form>

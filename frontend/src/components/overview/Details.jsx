@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { buildSlices, fillMonths } from '../../utils/chartData'
 import { formatDate, formatMoney, formatMonth } from '../../utils/format'
 import { Donut, Swatch } from '../CategoryPieChart'
-import { forecastChange, METHOD_TEXT, MODEL_NAMES } from '../../utils/insights'
+import { forecastChange, MODEL_NAMES } from '../../utils/insights'
 import { LineChart } from '../MonthlyLineChart'
 import { IncomeForm } from '../SavingsCard'
 
@@ -11,7 +11,7 @@ const td = 'px-3 py-2.5'
 
 function Stat({ label, value, note }) {
   return (
-    <div className="rounded-xl border border-line bg-white/[0.04] px-4 py-3">
+    <div className="rounded-xl border border-line bg-surface-2/60 px-4 py-3">
       <p className="text-xs text-fg-subtle">{label}</p>
       <p className="mt-1 font-serif text-2xl text-fg tabular-nums">{value}</p>
       {note && <p className="text-xs text-fg-subtle">{note}</p>}
@@ -19,9 +19,6 @@ function Stat({ label, value, note }) {
   )
 }
 
-function Explainer({ children }) {
-  return <p className="max-w-prose text-sm leading-relaxed text-fg-muted">{children}</p>
-}
 
 // ---------- Spending by category ----------
 
@@ -75,7 +72,7 @@ export function CategoryDetail({ byCategory, colors, expenses }) {
                   >
                     <td className={td}>
                       <span className="flex items-center gap-2">
-                        <Swatch color={slices[index]?.color ?? '#7c879e'} />
+                        <Swatch color={slices[index]?.color ?? 'var(--series-other)'} />
                         <span className="text-fg">{row.category}</span>
                       </span>
                     </td>
@@ -105,7 +102,6 @@ export function CategoryDetail({ byCategory, colors, expenses }) {
       {selected && (
         <section>
           <h3 className="font-serif text-lg text-fg">Largest expenses in {selected}</h3>
-          <p className="text-sm text-fg-subtle">Click a row in the table to see another category.</p>
           {largest.length === 0 ? (
             <p className="mt-3 text-sm text-fg-subtle">None in the current list.</p>
           ) : (
@@ -174,7 +170,7 @@ export function MonthlyDetail({ monthly }) {
                 </td>
                 <td
                   className={`${td} text-right tabular-nums ${
-                    row.change === null ? 'text-fg-subtle' : row.change > 0 ? 'text-red-300' : 'text-emerald-300'
+                    row.change === null ? 'text-fg-subtle' : row.change > 0 ? 'text-negative' : 'text-positive'
                   }`}
                 >
                   {row.change === null ? '—' : `${row.change > 0 ? '▲' : '▼'} ${Math.abs(row.change).toFixed(0)}%`}
@@ -228,7 +224,7 @@ export function ForecastDetail({ forecast }) {
           />
           <p className="mt-2 flex flex-wrap items-center gap-4 text-xs text-fg-subtle">
             <span className="flex items-center gap-1.5">
-              <span className="h-0.5 w-5 bg-[#338ced]" aria-hidden="true" /> Full months
+              <span className="h-0.5 w-5 bg-accent" aria-hidden="true" /> Full months
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-0 w-5 border-t-2 border-dashed border-accent" aria-hidden="true" /> Forecast
@@ -236,37 +232,20 @@ export function ForecastDetail({ forecast }) {
             {forecast.interval_80 && (
               <>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-5 rounded-sm bg-[#e7c27d]/40" aria-hidden="true" /> 80% likely range
+                  <span className="h-3 w-5 rounded-sm bg-fg-muted/40" aria-hidden="true" /> 80% likely range
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-5 rounded-sm bg-[#e7c27d]/15" aria-hidden="true" /> 95% likely range
+                  <span className="h-3 w-5 rounded-sm bg-fg-muted/15" aria-hidden="true" /> 95% likely range
                 </span>
               </>
             )}
           </p>
         </div>
       ) : (
-        <p className="text-fg-subtle">Add at least one full month of expenses to get a forecast.</p>
+        <p className="text-fg-subtle">Needs one full month of expenses.</p>
       )}
 
       {forecast.backtest && <BacktestTable backtest={forecast.backtest} />}
-
-      <section className="space-y-2">
-        <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
-        <Explainer>
-          {METHOD_TEXT[forecast.method](forecast.based_on_months)}. Three models compete: a straight-line
-          trend through your last six full months, the average of those months, and (with ten months or
-          more) damped exponential smoothing, which weighs recent months most. Each one replays your past:
-          it forecasts a month you’ve already had from the months before it, and the one with the smallest
-          average miss is used. The shaded ranges are statistical prediction intervals: next month should
-          land in the darker band four times out of five.
-        </Explainer>
-        <Explainer>
-          The current month is left out because it isn’t finished yet, and months with no expenses count
-          as {formatMoney(0)}. One unusually expensive month widens the range, so check the unusual
-          expenses too if it looks high.
-        </Explainer>
-      </section>
     </div>
   )
 }
@@ -275,11 +254,8 @@ function BacktestTable({ backtest }) {
   const naive = backtest.models.find((m) => m.method === 'naive')
   return (
     <section>
-      <h3 className="font-serif text-lg text-fg">How each model would have done</h3>
-      <p className="text-sm text-fg-subtle">
-        Forecasting each of your last {backtest.months_tested} months, two months ahead, from the months
-        before it.
-      </p>
+      <h3 className="font-serif text-lg text-fg">Backtest</h3>
+      <p className="text-sm text-fg-subtle tabular-nums">Last {backtest.months_tested} months, two months ahead</p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="border-b border-line">
@@ -312,8 +288,8 @@ function BacktestTable({ backtest }) {
       {backtest.skill != null && naive && (
         <p className="mt-2 text-sm text-fg-muted">
           {backtest.skill > 0
-            ? `${Math.round(backtest.skill * 100)}% smaller misses than assuming next month repeats the last.`
-            : 'No better than assuming next month repeats the last yet; more months of history will help.'}
+            ? `${Math.round(backtest.skill * 100)}% better than the naive baseline`
+            : 'Not yet better than the naive baseline'}
         </p>
       )}
     </section>
@@ -325,14 +301,6 @@ function BacktestTable({ backtest }) {
 export function AnomaliesDetail({ anomalies }) {
   return (
     <div className="space-y-6">
-      <Explainer>
-        An isolation forest (a machine-learning model) learns what your normal spending looks like from
-        each expense’s size, how it compares with the usual amount in its category, how familiar the
-        merchant is, and whether it was paid in another currency. Expenses it can single out unusually
-        easily, and that are at least 1.5 times the usual amount, are flagged with the reasons they stand
-        out. With fewer than 30 expenses, a simpler rule is used: far outside the category’s normal range
-        on a robust z-score. Each category needs at least 5 expenses before anything is flagged.
-      </Explainer>
       {anomalies.length === 0 ? (
         <p className="text-fg-subtle">Nothing unusual right now.</p>
       ) : (
@@ -363,7 +331,7 @@ export function AnomaliesDetail({ anomalies }) {
                     </ul>
                   </td>
                   <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(item.typical)}</td>
-                  <td className={`${td} text-right font-medium text-amber-300 tabular-nums`}>{item.ratio}×</td>
+                  <td className={`${td} text-right font-medium text-warning tabular-nums`}>{item.ratio}×</td>
                   <td className={`${td} text-right font-medium text-fg tabular-nums`}>{formatMoney(item.expense.amount)}</td>
                 </tr>
               ))}
@@ -377,22 +345,9 @@ export function AnomaliesDetail({ anomalies }) {
 
 // ---------- Savings plan ----------
 
-const TIPS = {
-  student: [
-    'Ask for student discounts before you pay: many shops, cinemas and travel cards offer them.',
-    'Cook in batches with housemates; it usually costs far less than eating out or takeaways.',
-    'Check whether a railcard or student travel pass pays for itself over a term.',
-  ],
-  employee: [
-    'Set up a standing order to savings on payday, so the money is put aside before you spend it.',
-    'Review subscriptions and memberships every few months and cancel the ones you don’t use.',
-    'Bring lunch a few days a week; small daily costs add up over a month.',
-  ],
-}
 
-export function SavingsDetail({ plan, occupation, onSaveIncome }) {
+export function SavingsDetail({ plan, onSaveIncome }) {
   if (!plan) return null
-  const tips = TIPS[occupation] ?? [...TIPS.employee.slice(0, 2), TIPS.student[0]]
 
   return (
     <div className="space-y-8">
@@ -419,11 +374,10 @@ export function SavingsDetail({ plan, occupation, onSaveIncome }) {
       </div>
 
       <section>
-        <h3 className="font-serif text-lg text-fg">Where you could cut back</h3>
+        <h3 className="font-serif text-lg text-fg">Cut-backs</h3>
         {plan.opportunities.length === 0 ? (
           <p className="mt-2 text-sm text-fg-subtle">
-            Nothing stands out: your recent spending is in line with your usual months. Rent and bills
-            are never suggested.
+            No cut-backs found.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -447,32 +401,13 @@ export function SavingsDetail({ plan, occupation, onSaveIncome }) {
                     <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(item.typical)}</td>
                     <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(item.recent)}</td>
                     <td className={`${td} text-right text-fg tabular-nums`}>{formatMoney(item.suggested_limit)}</td>
-                    <td className={`${td} text-right font-medium text-emerald-300 tabular-nums`}>+{formatMoney(item.saving)}</td>
+                    <td className={`${td} text-right font-medium text-positive tabular-nums`}>+{formatMoney(item.saving)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
-        <Explainer>
-          What you can save is your income minus next month’s spending forecast. Cut-backs compare each
-          category’s last two full months with your usual month (the median of up to six). If you’ve been
-          spending more than usual, getting back to usual is the saving; otherwise, day-to-day categories
-          like entertainment and shopping get a 10% trim. Rent, bills and other fixed costs are left alone.
-        </Explainer>
-      </section>
-
-      <section>
-        <h3 className="font-serif text-lg text-fg">Tips {occupation === 'student' ? 'for students' : occupation === 'employee' ? 'for employees' : ''}</h3>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-fg-muted">
-          {tips.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ul>
       </section>
     </div>
   )
@@ -508,17 +443,6 @@ export function PersonaDetail({ persona }) {
           </tbody>
         </table>
       </div>
-      <section className="space-y-2">
-        <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
-        <Explainer>
-          Your spending is summed up as a few numbers that don’t depend on currency or income: the share
-          going to each category, how much you spend a month, how often you buy things, how much happens
-          at weekends and how much is in other currencies. A k-means model grouped{' '}
-          {persona.model.population} simulated people into {persona.model.clusters} personas using the same
-          numbers (silhouette score {persona.model.silhouette}, where 1 means perfectly separate groups),
-          and you’re matched to the nearest one. It’s a summary of your spending pattern, not a judgement.
-        </Explainer>
-      </section>
     </div>
   )
 }

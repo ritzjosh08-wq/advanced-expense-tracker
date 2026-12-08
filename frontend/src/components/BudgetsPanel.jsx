@@ -5,9 +5,9 @@ const inputClass =
   'mt-1 w-full rounded-lg border border-line-strong px-3 py-2 focus:border-accent focus:outline-none'
 
 const STATUS = {
-  ok: { label: 'On track', icon: '✓', bar: 'bg-emerald-600', text: 'text-emerald-300' },
-  warning: { label: 'Close to limit', icon: '!', bar: 'bg-amber-500', text: 'text-amber-300' },
-  over: { label: 'Over budget', icon: '✕', bar: 'bg-red-600', text: 'text-red-300' },
+  ok: { label: 'On track', icon: '✓', bar: 'bg-positive', text: 'text-positive' },
+  warning: { label: 'Close to limit', icon: '!', bar: 'bg-warning', text: 'text-warning' },
+  over: { label: 'Over budget', icon: '✕', bar: 'bg-negative', text: 'text-negative' },
 }
 
 export default function BudgetsPanel({ report, month, onMonthChange, categories, onSave, onDelete }) {
@@ -41,13 +41,8 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
   return (
     <div className="space-y-6">
       <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-5">
-        <div>
-          <h2 className="text-lg font-semibold text-fg">Set a monthly budget</h2>
-          <p className="text-sm text-fg-subtle">
-            One limit per category. Setting a category again updates its limit.
-          </p>
-        </div>
-        {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+        <h2 className="text-lg font-semibold text-fg">Monthly budget</h2>
+        {error && <p className="rounded-lg bg-negative/10 px-3 py-2 text-sm text-negative">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <label className="block">
             <span className="text-sm text-fg-muted">Category</span>
@@ -104,7 +99,7 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
 
         {budgets.length === 0 ? (
           <p className="py-8 text-center text-sm text-fg-subtle">
-            No budgets yet. Add one above to get alerts when you overspend.
+            No budgets yet.
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-line">
@@ -150,7 +145,7 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
                       <button
                         type="button"
                         onClick={() => onDelete(row)}
-                        className="text-red-400 hover:text-red-300"
+                        className="text-negative hover:text-negative"
                       >
                         Delete
                       </button>

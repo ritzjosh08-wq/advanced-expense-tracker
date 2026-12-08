@@ -38,7 +38,7 @@ export function Tooltip({ children, className = '' }) {
   return (
     <div
       role="tooltip"
-      className={`pointer-events-none absolute z-10 hidden rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs whitespace-nowrap text-fg shadow-xl backdrop-blur-md shadow-black/40 group-hover:block group-focus:block ${className}`}
+      className={`pointer-events-none absolute z-10 hidden rounded-lg border border-line-strong bg-surface-2/95 px-3 py-2 text-xs whitespace-nowrap text-fg shadow-xl shadow-black/40 group-hover:block group-focus:block ${className}`}
     >
       {children}
     </div>

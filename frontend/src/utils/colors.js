@@ -1,16 +1,8 @@
-// Categorical palette for charts (validated for colour-vision deficiency and
-// contrast on the dark panel colour #0f1729). Colours follow the category, not its rank in the current view:
-// the map is built from all-time totals so filtering never repaints a slice.
-export const SERIES_COLORS = [
-  '#338ced', // blue
-  '#e76624', // orange
-  '#00a888', // aqua
-  '#d28e05', // yellow
-  '#e24d8b', // magenta
-  '#0aac23', // green
-  '#9887ef', // violet
-]
-export const OTHER_COLOR = '#7c879e' // neutral slate for the folded "Other" group
+// Categorical chart palette: CSS variables set per theme in index.css (validated for
+// colour-blind separation on the card colour). Colours follow the category, not its rank
+// in the current view: the map is built from all-time totals so filtering never repaints.
+export const SERIES_COLORS = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`)
+export const OTHER_COLOR = 'var(--series-other)' // neutral for the folded "Other" group
 
 export function buildCategoryColors(allTimeTotals) {
   const colors = {}
