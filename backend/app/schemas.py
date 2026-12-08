@@ -192,9 +192,17 @@ class SkippedRow(BaseModel):
     reason: str
 
 
+class ImportCategorySummary(BaseModel):
+    category: str
+    count: int
+    total: Decimal  # in the user's base currency
+
+
 class ImportResult(BaseModel):
     dry_run: bool
     imported: int
+    total: Decimal  # all imported (or, for a preview, importable) rows, in the base currency
+    summary: list[ImportCategorySummary]  # largest total first
     currency: str  # the file's currency
     currency_source: Literal["file", "chosen", "default"]  # found in it, picked, or base
     rows: list[ImportedRow]

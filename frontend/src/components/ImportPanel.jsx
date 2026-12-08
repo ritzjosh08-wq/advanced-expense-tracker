@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { formatDate, formatMoney } from '../utils/format'
 import CurrencySelect from './CurrencySelect'
 
@@ -14,6 +14,9 @@ const FORMATS = [
   { name: 'Quicken / Microsoft Money', detail: 'QIF or .mif export; OFX/QFX files work too' },
 ]
 
+// Loaded only when an import finishes: it brings Motion and confetti with it.
+const ImportReveal = lazy(() => import('./ImportReveal'))
+
 const CURRENCY_SOURCE = {
   file: 'found in the file',
   chosen: 'chosen by you',
@@ -21,7 +24,7 @@ const CURRENCY_SOURCE = {
 }
 
 // Upload a bank statement (CSV, PDF, QIF/MIF or OFX), preview what will be created, then import it.
-export default function ImportPanel({ baseCurrency = 'GBP', onPreview, onImport }) {
+export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPreview, onImport }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -29,6 +32,7 @@ export default function ImportPanel({ baseCurrency = 'GBP', onPreview, onImport 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [currency, setCurrency] = useState(null) // null: let the file decide
+  const [reveal, setReveal] = useState(null) // the import result being celebrated
 
   function reset() {
     setFile(null)
@@ -68,7 +72,9 @@ export default function ImportPanel({ baseCurrency = 'GBP', onPreview, onImport 
     setBusy(true)
     setError('')
     try {
-      setResult(await onImport(file, currency ?? preview.currency))
+      const imported = await onImport(file, currency ?? preview.currency)
+      setResult(imported)
+      if (imported.imported > 0) setReveal(imported)
       reset()
     } catch (err) {
       setError(err.message)
@@ -79,6 +85,11 @@ export default function ImportPanel({ baseCurrency = 'GBP', onPreview, onImport 
 
   return (
     <section className="glass space-y-4 rounded-2xl p-5">
+      {reveal && (
+        <Suspense fallback={null}>
+          <ImportReveal result={reveal} colors={colors} onClose={() => setReveal(null)} />
+        </Suspense>
+      )}
       <div>
         <h2 className="text-lg font-semibold text-fg">Import a bank statement</h2>
         <p className="text-sm text-fg-subtle">

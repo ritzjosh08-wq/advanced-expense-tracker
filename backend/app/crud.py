@@ -386,14 +386,29 @@ def import_expenses(
     db.commit()  # also keeps exchange rates downloaded for a preview
 
     skipped.sort(key=lambda s: s.row)
+    summary = summarise_by_category(rows)
     return {
         "dry_run": dry_run,
         "imported": 0 if dry_run else len(rows),
+        "total": sum((s["total"] for s in summary), Decimal(0)),
+        "summary": summary,
         "currency": file_currency,
         "currency_source": currency_source,
         "rows": rows,
         "skipped": [{"row": s.row, "reason": s.reason} for s in skipped],
     }
+
+
+def summarise_by_category(rows: list[dict]) -> list[dict]:
+    """Count and base-currency total per category, largest total first (ties by name)."""
+    groups: dict[str, dict] = {}
+    for row in rows:
+        group = groups.setdefault(
+            row["category"], {"category": row["category"], "count": 0, "total": Decimal(0)}
+        )
+        group["count"] += 1
+        group["total"] += row["base_amount"]
+    return sorted(groups.values(), key=lambda g: (-g["total"], g["category"]))
 
 
 # ---------- ML ----------

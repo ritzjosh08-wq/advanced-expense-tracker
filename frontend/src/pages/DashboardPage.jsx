@@ -378,6 +378,7 @@ export default function DashboardPage() {
           <ImportPanel
             onPreview={(file, currency) => api.importFile(token, file, { dryRun: true, currency })}
             baseCurrency={baseCurrency}
+            colors={categoryColors}
             onImport={handleImport}
           />
         )}

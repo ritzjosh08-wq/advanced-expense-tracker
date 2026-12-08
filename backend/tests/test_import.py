@@ -265,3 +265,29 @@ def test_unsupported_file_type(client):
 
     assert response.status_code == 422
     assert "Unsupported file type" in response.json()["detail"]
+
+
+def test_import_returns_a_category_summary(client):
+    csv_text = (
+        "Date,Description,Amount,Category\n"
+        "01/12/2026,Tesco,-20.00,Food\n"
+        "02/12/2026,Odeon,-12.00,Entertainment\n"
+        "03/12/2026,Sainsbury's,-5.50,Food\n"
+    )
+
+    result = upload(client, csv_text, dry_run=True).json()
+
+    assert result["total"] == "37.50"
+    assert result["summary"] == [
+        {"category": "Food", "count": 2, "total": "25.50"},
+        {"category": "Entertainment", "count": 1, "total": "12.00"},
+    ]
+
+
+def test_import_summary_is_in_the_base_currency(client):
+    csv_text = "Date,Description,Amount (EUR)\n01/12/2026,Cafe,-10.00\n"
+
+    result = upload(client, csv_text).json()
+
+    assert result["total"] == "8.50"
+    assert result["summary"][0]["total"] == "8.50"

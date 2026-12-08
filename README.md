@@ -32,7 +32,10 @@ of realistic sample data, with no sign-up needed. You can also register your own
   every other session
 - **Expenses:** add, edit, delete and filter by category and date range; export to CSV
 - **Statement import:** PDF bank statements, CSV, and Quicken / Microsoft Money exports
-  (QIF, `.mif`, OFX/QFX), with a preview, automatic categories, and duplicates and income skipped
+  (QIF, `.mif`, OFX/QFX), with a preview, automatic categories, and duplicates and income skipped.
+  A short results reveal follows (the total counts up and each category lands as a card);
+  Esc skips it, sound is off unless you turn it on, and it stays still with reduced motion.
+  Category icons and lines live in `frontend/src/config/importReveal.js`
 - **Overview dashboard:** summary cards, a category donut chart and a monthly line chart with
   the forecast (Recharts); click any card for an enlarged detail view with tables and explanations
 - **Design:** frosted-glass panels over a slowly drifting aurora; text meets WCAG AA contrast,
@@ -47,7 +50,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
   - *Forecast:* next month's spending from a least-squares trend over recent months
   - *Anomaly detection:* flags expenses far above your usual spending in that category
   - *Savings plan:* income minus forecast, plus category-by-category cut-backs
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 161 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 163 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -82,7 +85,7 @@ calls functions in `crud.py`. Models live in `models.py`, request and response s
 
 | Layer | Tools |
 |---|---|
-| Frontend | React 19, React Router, Vite, Tailwind CSS 4, Recharts, oxlint |
+| Frontend | React 19, React Router, Vite, Tailwind CSS 4, Recharts, Motion, canvas-confetti, oxlint |
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2, Pydantic v2, Alembic, PyJWT, pwdlib (Argon2), pypdf |
 | Data / ML | Naive Bayes text classifier, least-squares forecasting, robust z-scores (median / MAD), all in plain Python |
 | Database | PostgreSQL (Neon in production, local Postgres or Docker in development) |
@@ -351,7 +354,7 @@ in `cli/expenses.json`).
 - [x] Deployment (Render + Neon), CI, README
 - [x] Radiant glassmorphism redesign with Recharts
 - [x] Multi-currency support (every ISO 4217 currency, historical exchange rates)
-- [ ] Game-style "results reveal" after importing a statement
+- [x] Game-style "results reveal" after importing a statement
 - [ ] scikit-learn categoriser with a model report, statsmodels forecast with confidence
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
 - [ ] "Ask your data" assistant using LLM tool calling
