@@ -54,7 +54,13 @@ of realistic sample data, with no sign-up needed. You can also register your own
   - *Anomaly detection:* an IsolationForest flags unusually large expenses and says why
   - *Spending persona:* KMeans clusters learned from a synthetic population
   - *Savings plan:* income minus forecast, plus category-by-category cut-backs
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 193 pytest tests and
+- **Ask your data:** ask questions in plain English ("what were my biggest purchases this
+  year?") and Claude answers from your own expenses through read-only, per-user tools. It is
+  off until an Anthropic API key is set on the server (see below)
+- **Bank sync:** connect a bank through UK Open Banking (TrueLayer, sandbox by default) and pull
+  in card and account spending with one click; categories are predicted and nothing is added
+  twice. Off until TrueLayer keys are set on the server (see below)
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 221 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -212,6 +218,11 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `CORS_ORIGINS` | backend | Comma-separated allowed frontend origins (default `http://localhost:5173`) |
 | `FRONTEND_URL` | backend | Address used in emailed links (default `http://localhost:5173`) |
 | `DEMO_EMAIL` | backend | Optional: email of the shared demo account; enables the one-click demo login |
+| `ANTHROPIC_API_KEY` | backend | Optional: switches on "Ask your data". Without it the assistant is off |
+| `TRUELAYER_CLIENT_ID`, `TRUELAYER_CLIENT_SECRET` | backend | Optional: switch on bank sync (with `TOKEN_ENCRYPTION_KEY`) |
+| `TOKEN_ENCRYPTION_KEY` | backend | Fernet key that encrypts stored bank tokens |
+| `TRUELAYER_ENV`, `TRUELAYER_REDIRECT_URI` | backend | Optional: `sandbox` (default) or `live`; redirect defaults to `FRONTEND_URL/bank/callback` |
+| `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
 | `MODEL_DIR` | backend | Optional: folder for saved category models (default: the system temp folder) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
 | `VITE_API_URL` | frontend | Base URL of the API, baked in at build time (default `http://localhost:8000`) |
@@ -253,6 +264,13 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/ml/anomalies` | Unusually large expenses with reasons (`?limit=`, up to 100) |
 | GET | `/ml/model-report` | Cross-validated accuracy of the category model on your labels |
 | GET | `/ml/persona` | Your spending persona and how you compare with it |
+| GET | `/assistant/status` | Whether "Ask your data" is switched on (public) |
+| POST | `/assistant/ask` | `{question, history}` → `{answer, tools_used}`; rate-limited per user |
+| GET | `/banking/status` | Whether bank sync is on, sandbox or live, and your connections |
+| POST | `/banking/connect` | → `{url}`: TrueLayer's sign-in link for your bank |
+| POST | `/banking/callback` | `{code, state}` from TrueLayer's redirect → the saved connection |
+| POST | `/banking/sync` | Import new spending from every connected bank |
+| DELETE | `/banking/connections/{id}` | Disconnect a bank (synced expenses are kept) |
 | GET | `/ml/savings` | Next month's savings plan |
 | GET | `/currencies` | Every supported currency with its decimal places |
 | GET | `/currencies/rate` | Exchange rate on a day (`?source=EUR&target=GBP&on=2026-12-01`; target defaults to your base currency) |
@@ -300,6 +318,60 @@ To regenerate the data or the notebook (from the repository root):
 backend/venv/bin/python backend/scripts/generate_synthetic.py --users 300 --out synthetic.csv
 backend/venv/bin/pip install -r backend/requirements-notebook.txt
 backend/venv/bin/python notebooks/build_notebook.py
+```
+
+## How "Ask your data" works
+
+[backend/app/assistant.py](backend/app/assistant.py) sends the question to Claude (Opus 5.5
+by default) with six tools: `spending_summary`, `monthly_totals`, `find_expenses`,
+`budget_status`, `forecast_next_month` and `unusual_expenses`. Each is a thin wrapper around an
+existing, read-only crud or analytics function.
+
+- **No raw SQL:** Claude only chooses a tool and its arguments (validated with strict schemas).
+  The server runs the query, always with the logged-in user's id, which never comes from the
+  model, so a question can only reach that user's own expenses.
+- **Bounded:** at most 6 rounds of tool calls per question, 500-character questions, the last
+  10 turns of history, and a per-user hourly limit (`ASSISTANT_HOURLY_LIMIT`, default 20).
+- **Off by default:** without `ANTHROPIC_API_KEY` the Ask tab explains that it isn't switched
+  on, and `/assistant/ask` returns 503. The key lives only in the server's environment.
+- **Tested without the network:** [tests/test_assistant.py](backend/tests/test_assistant.py)
+  replaces the client with a fake that plays back scripted tool calls, and checks user
+  scoping, parallel tool calls, bad tool input, the round cap, refusals and the rate limit.
+
+To switch it on locally, put a key in `backend/.env` (create one at
+[platform.claude.com](https://platform.claude.com) → API keys); on Render, add
+`ANTHROPIC_API_KEY` to the API service's environment. Questions and the figures needed to
+answer them are sent to Anthropic's API.
+
+## How bank sync works
+
+[backend/app/banking.py](backend/app/banking.py) uses TrueLayer's Data API (UK Open Banking).
+
+1. **Connect:** the Import tab asks the API for TrueLayer's sign-in link. Its `state` is a
+   10-minute signed token naming the user, so the callback can only attach a bank to the
+   account that started it.
+2. **Sign in at the bank:** in the sandbox, choose Mock Bank and sign in with `john` / `doe`.
+   TrueLayer redirects to `/bank/callback` with a one-time code.
+3. **Save the connection:** the API swaps the code for access and refresh tokens and stores
+   them encrypted (Fernet, `TOKEN_ENCRYPTION_KEY`) in `bank_connections`. Tokens never reach
+   the browser; expired ones are refreshed automatically.
+4. **Sync:** card and account transactions from the last 90 days (later syncs: since the last
+   one, with a few days' overlap). Debits only. Categories are predicted by the same model as
+   statement imports, foreign currencies are converted, and the same results reveal plays.
+
+**No duplicates:** each synced expense keeps the bank's transaction id in `external_id`
+(unique per user), and rows that match an expense uploaded from a statement (same date,
+amount, currency and description) are skipped. Disconnecting deletes the tokens but keeps the
+expenses. [tests/test_banking.py](backend/tests/test_banking.py) runs the whole flow against
+a fake TrueLayer, with no network or keys.
+
+To switch it on: sign up at [console.truelayer.com](https://console.truelayer.com) (sandbox is
+free), add `https://<your-site>/bank/callback` (or `http://localhost:5173/bank/callback`) as an
+allowed redirect URI, and set `TRUELAYER_CLIENT_ID`, `TRUELAYER_CLIENT_SECRET` and
+`TOKEN_ENCRYPTION_KEY` on the API. Make the key with:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
 ## How currencies work
@@ -387,5 +459,5 @@ in `cli/expenses.json`).
 - [x] Game-style "results reveal" after importing a statement
 - [x] scikit-learn categoriser with a model report, statsmodels forecast with prediction
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
-- [ ] "Ask your data" assistant using LLM tool calling
-- [ ] UK Open Banking sync (TrueLayer sandbox)
+- [x] "Ask your data" assistant using LLM tool calling
+- [x] UK Open Banking sync (TrueLayer sandbox)

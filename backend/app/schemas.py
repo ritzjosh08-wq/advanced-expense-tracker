@@ -353,3 +353,67 @@ class SavingsPlan(BaseModel):
     target: Decimal | None
     based_on_months: int
     message: str
+
+
+# ---------- Ask your data ----------
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AssistantQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    history: list[ChatTurn] = Field(default=[], max_length=10)
+
+
+class ToolUse(BaseModel):
+    name: str
+    input: dict
+
+
+class AssistantAnswer(BaseModel):
+    answer: str
+    tools_used: list[ToolUse]
+
+
+class AssistantStatus(BaseModel):
+    enabled: bool
+    model: str | None
+    hourly_limit: int
+
+
+# ---------- Open Banking ----------
+
+
+class BankConnectionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    provider: str
+    created_at: datetime
+    last_synced_at: datetime | None
+
+
+class BankingStatus(BaseModel):
+    enabled: bool
+    sandbox: bool
+    connections: list[BankConnectionOut]
+
+
+class BankAuthLink(BaseModel):
+    url: str
+
+
+class BankCallback(BaseModel):
+    code: str = Field(min_length=1, max_length=2000)
+    state: str = Field(min_length=1, max_length=2000)
+
+
+class SyncResult(BaseModel):
+    imported: int
+    skipped_duplicates: int
+    total: Decimal
+    summary: list[ImportCategorySummary]
+    synced_at: datetime

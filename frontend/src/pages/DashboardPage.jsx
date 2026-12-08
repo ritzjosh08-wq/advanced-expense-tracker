@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import AssistantPanel from '../components/AssistantPanel'
+import BankPanel from '../components/BankPanel'
 import BudgetAlerts from '../components/BudgetAlerts'
 import BudgetsPanel from '../components/BudgetsPanel'
 import CategoryPieChart from '../components/CategoryPieChart'
@@ -34,6 +36,7 @@ const TABS = [
   { id: 'expenses', label: 'Expenses' },
   { id: 'budgets', label: 'Budgets' },
   { id: 'import', label: 'Import' },
+  { id: 'ask', label: 'Ask' },
 ]
 const DETAILS = {
   category: { title: 'Spending by category', subtitle: 'Totals, averages and the largest expenses in each category' },
@@ -48,6 +51,7 @@ const DETAILS = {
 export default function DashboardPage() {
   const { token, user, setUser, logout } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
   const tab = TABS.some((t) => t.id === searchParams.get('tab'))
     ? searchParams.get('tab')
     : 'overview'
@@ -157,6 +161,19 @@ export default function DashboardPage() {
     }
   }, [token, reloadKey])
 
+  // Whether "Ask your data" is switched on (it needs an API key on the server).
+  const [assistantStatus, setAssistantStatus] = useState(null)
+  useEffect(() => {
+    api
+      .assistantStatus()
+      .then(setAssistantStatus)
+      .catch(() => setAssistantStatus({ enabled: false, hourly_limit: 0 }))
+  }, [])
+  const askAssistant = useCallback(
+    (question, history) => api.ask(token, question, history),
+    [token],
+  )
+
   const reload = () => setReloadKey((key) => key + 1)
   const showTab = (id) => setSearchParams(id === 'overview' ? {} : { tab: id })
   const categoryColors = useMemo(
@@ -232,6 +249,13 @@ export default function DashboardPage() {
   async function handleImport(file, currency) {
     const result = await api.importFile(token, file, { currency })
     reload()
+    return result
+  }
+
+  const bankStatus = useCallback(() => api.bankingStatus(token), [token])
+  async function handleBankSync() {
+    const result = await api.bankSync(token)
+    if (result.imported > 0) reload()
     return result
   }
 
@@ -398,6 +422,16 @@ export default function DashboardPage() {
         )}
 
         {tab === 'import' && (
+          <BankPanel
+            colors={categoryColors}
+            notice={location.state?.bankNotice}
+            onStatus={bankStatus}
+            onConnect={() => api.bankConnect(token)}
+            onSync={handleBankSync}
+            onDisconnect={(id) => api.bankDisconnect(token, id)}
+          />
+        )}
+        {tab === 'import' && (
           <ImportPanel
             onPreview={(file, currency) => api.importFile(token, file, { dryRun: true, currency })}
             baseCurrency={baseCurrency}
@@ -405,6 +439,7 @@ export default function DashboardPage() {
             onImport={handleImport}
           />
         )}
+        {tab === 'ask' && <AssistantPanel status={assistantStatus} onAsk={askAssistant} />}
       </main>
 
       <Modal

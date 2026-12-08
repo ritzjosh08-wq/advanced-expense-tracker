@@ -42,6 +42,8 @@ class Category(Base):
 
 class Expense(Base):
     __tablename__ = "expenses"
+    # A bank transaction is stored once per user (NULL for manual and file imports).
+    __table_args__ = (UniqueConstraint("user_id", "external_id", name="uq_expenses_user_external"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # In the user's base currency, so totals can simply be summed. Numeric without a fixed
@@ -57,6 +59,8 @@ class Expense(Base):
     note: Mapped[str | None] = mapped_column(Text)
     expense_date: Mapped[date] = mapped_column(server_default=func.current_date())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Where a synced expense came from, e.g. "truelayer:<transaction id>".
+    external_id: Mapped[str | None] = mapped_column(String(255))
 
     category: Mapped["Category"] = relationship(back_populates="expenses")
     user: Mapped["User"] = relationship(back_populates="expenses")
@@ -102,3 +106,22 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BankConnection(Base):
+    """A user's link to a bank through Open Banking (TrueLayer).
+
+    The access and refresh tokens are encrypted (Fernet, key from TOKEN_ENCRYPTION_KEY)
+    before they are stored, so a leaked database does not give access to anyone's bank.
+    """
+
+    __tablename__ = "bank_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(100))  # the bank's name, for display
+    access_token: Mapped[str] = mapped_column(Text)  # encrypted
+    refresh_token: Mapped[str | None] = mapped_column(Text)  # encrypted
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

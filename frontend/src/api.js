@@ -128,6 +128,23 @@ export const api = {
 
   getModelReport: (token) => request('/ml/model-report', { token }),
 
+  assistantStatus: () => request('/assistant/status'),
+
+  ask: (token, question, history) =>
+    request('/assistant/ask', { method: 'POST', token, body: { question, history } }),
+
+  bankingStatus: (token) => request('/banking/status', { token }),
+
+  bankConnect: (token) => request('/banking/connect', { method: 'POST', token }),
+
+  bankCallback: (token, code, state) =>
+    request('/banking/callback', { method: 'POST', token, body: { code, state } }),
+
+  bankSync: (token) => request('/banking/sync', { method: 'POST', token }),
+
+  bankDisconnect: (token, id) =>
+    request(`/banking/connections/${id}`, { method: 'DELETE', token }),
+
   // Downloads the filtered expenses as a CSV file via a temporary object URL.
   exportCsv: async (token, filters) => {
     const response = await fetch(`${API_URL}${withQuery('/expenses/export', filters)}`, {

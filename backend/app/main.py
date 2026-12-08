@@ -6,7 +6,17 @@ from fastapi.responses import JSONResponse
 
 from app.currencies import InvalidAmountError
 from app.exchange import RateUnavailableError
-from app.routers import auth, budgets, categories, currencies, expenses, insights, stats
+from app.routers import (
+    assistant,
+    auth,
+    banking,
+    budgets,
+    categories,
+    currencies,
+    expenses,
+    insights,
+    stats,
+)
 
 app = FastAPI(
     title="Advanced Expense Tracker API",
@@ -36,6 +46,8 @@ app.include_router(stats.router)
 app.include_router(budgets.router)
 app.include_router(insights.router)
 app.include_router(currencies.router)
+app.include_router(assistant.router)
+app.include_router(banking.router)
 
 
 @app.exception_handler(InvalidAmountError)

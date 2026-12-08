@@ -24,6 +24,18 @@ services:
         value: https://ritvik-expense-web.onrender.com
       - key: DEMO_EMAIL # shared demo account behind the "Explore the live demo" button
         value: demo.recruiter@example.com
+      - key: ANTHROPIC_API_KEY # optional: switches on "Ask your data"; you paste it in Render
+        sync: false
+      - key: ASSISTANT_HOURLY_LIMIT # questions per user per hour
+        value: "20"
+      - key: TRUELAYER_CLIENT_ID # optional: these three switch on bank sync; paste them in Render
+        sync: false
+      - key: TRUELAYER_CLIENT_SECRET
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY # a Fernet key (see README "How bank sync works")
+        sync: false
+      - key: TRUELAYER_ENV
+        value: sandbox
 
   # ---------- React frontend ----------
   - type: web
