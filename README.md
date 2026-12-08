@@ -37,7 +37,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
   the forecast (Recharts); click any card for an enlarged detail view with tables and explanations
 - **Design:** frosted-glass panels over a slowly drifting aurora; text meets WCAG AA contrast,
   and the motion stops for people who ask for reduced motion
-- **Every currency:** record expenses in any of the 158 ISO 4217 currencies in circulation.
+- **Every currency:** record expenses in any of the 156 ISO 4217 currencies in circulation.
   Each one is converted to your base currency at the exchange rate on its own date, and you
   can switch the base currency at any time (everything is converted again). Imports find the
   statement's currency themselves
