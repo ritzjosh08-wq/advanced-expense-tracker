@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import AssistantPanel from '../components/AssistantPanel'
@@ -51,7 +51,6 @@ const DETAILS = {
 export default function DashboardPage() {
   const { token, user, setUser, logout } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
-  const location = useLocation()
   const tab = TABS.some((t) => t.id === searchParams.get('tab'))
     ? searchParams.get('tab')
     : 'overview'
@@ -424,9 +423,9 @@ export default function DashboardPage() {
         {tab === 'import' && (
           <BankPanel
             colors={categoryColors}
-            notice={location.state?.bankNotice}
             onStatus={bankStatus}
             onConnect={() => api.bankConnect(token)}
+            onLinked={(publicToken, institution) => api.bankLink(token, publicToken, institution)}
             onSync={handleBankSync}
             onDisconnect={(id) => api.bankDisconnect(token, id)}
           />

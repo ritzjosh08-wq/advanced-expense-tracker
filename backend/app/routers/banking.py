@@ -6,7 +6,7 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User
 
-router = APIRouter(prefix="/banking", tags=["Open Banking"])
+router = APIRouter(prefix="/banking", tags=["Bank sync"])
 
 
 def _require_enabled() -> None:
@@ -28,23 +28,26 @@ def banking_status(db: Session = Depends(get_db), current_user: User = Depends(g
     }
 
 
-@router.post("/connect", response_model=schemas.BankAuthLink)
+@router.post("/connect", response_model=schemas.BankLinkToken)
 def start_connect(current_user: User = Depends(get_current_user)):
-    """The TrueLayer page where you choose your bank and sign in (valid for 10 minutes)."""
+    """A Plaid Link token: the frontend opens Link with it to choose a bank and sign in."""
     _require_enabled()
-    return {"url": banking.auth_link(current_user)}
+    try:
+        return {"link_token": banking.link_token(current_user)}
+    except banking.BankingError as error:
+        raise _fail(error) from None
 
 
-@router.post("/callback", response_model=schemas.BankConnectionOut, status_code=status.HTTP_201_CREATED)
+@router.post("/link", response_model=schemas.BankConnectionOut, status_code=status.HTTP_201_CREATED)
 def finish_connect(
-    data: schemas.BankCallback,
+    data: schemas.BankLinked,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Exchange the code TrueLayer returned for tokens, stored encrypted."""
+    """Exchange the public token Plaid Link returned for an access token, stored encrypted."""
     _require_enabled()
     try:
-        return banking.connect(db, current_user, data.code, data.state)
+        return banking.connect(db, current_user, data.public_token, data.institution)
     except banking.BankingError as error:
         raise _fail(error) from None
 

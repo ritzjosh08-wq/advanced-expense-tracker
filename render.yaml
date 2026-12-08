@@ -28,14 +28,16 @@ services:
         sync: false
       - key: ASSISTANT_HOURLY_LIMIT # questions per user per hour
         value: "20"
-      - key: TRUELAYER_CLIENT_ID # optional: these three switch on bank sync; paste them in Render
+      - key: PLAID_CLIENT_ID # optional: these three switch on bank sync; paste them in Render
         sync: false
-      - key: TRUELAYER_CLIENT_SECRET
+      - key: PLAID_SECRET
         sync: false
       - key: TOKEN_ENCRYPTION_KEY # a Fernet key (see README "How bank sync works")
         sync: false
-      - key: TRUELAYER_ENV
+      - key: PLAID_ENV
         value: sandbox
+      - key: PLAID_COUNTRY_CODES
+        value: GB
 
   # ---------- React frontend ----------
   - type: web

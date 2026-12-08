@@ -402,13 +402,13 @@ class BankingStatus(BaseModel):
     connections: list[BankConnectionOut]
 
 
-class BankAuthLink(BaseModel):
-    url: str
+class BankLinkToken(BaseModel):
+    link_token: str
 
 
-class BankCallback(BaseModel):
-    code: str = Field(min_length=1, max_length=2000)
-    state: str = Field(min_length=1, max_length=2000)
+class BankLinked(BaseModel):
+    public_token: str = Field(min_length=1, max_length=500)
+    institution: str | None = Field(default=None, max_length=200)  # display name from Link
 
 
 class SyncResult(BaseModel):
@@ -416,4 +416,5 @@ class SyncResult(BaseModel):
     skipped_duplicates: int
     total: Decimal
     summary: list[ImportCategorySummary]
+    still_loading: bool  # the bank is still sending its history; sync again shortly
     synced_at: datetime

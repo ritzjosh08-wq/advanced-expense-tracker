@@ -137,8 +137,12 @@ export const api = {
 
   bankConnect: (token) => request('/banking/connect', { method: 'POST', token }),
 
-  bankCallback: (token, code, state) =>
-    request('/banking/callback', { method: 'POST', token, body: { code, state } }),
+  bankLink: (token, publicToken, institution) =>
+    request('/banking/link', {
+      method: 'POST',
+      token,
+      body: { public_token: publicToken, institution },
+    }),
 
   bankSync: (token) => request('/banking/sync', { method: 'POST', token }),
 

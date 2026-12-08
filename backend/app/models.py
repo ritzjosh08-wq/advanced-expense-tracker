@@ -59,7 +59,7 @@ class Expense(Base):
     note: Mapped[str | None] = mapped_column(Text)
     expense_date: Mapped[date] = mapped_column(server_default=func.current_date())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    # Where a synced expense came from, e.g. "truelayer:<transaction id>".
+    # Where a synced expense came from, e.g. "plaid:<transaction id>".
     external_id: Mapped[str | None] = mapped_column(String(255))
 
     category: Mapped["Category"] = relationship(back_populates="expenses")
@@ -109,10 +109,10 @@ class PasswordResetToken(Base):
 
 
 class BankConnection(Base):
-    """A user's link to a bank through Open Banking (TrueLayer).
+    """A user's link to a bank through Plaid (an "Item" in Plaid's terms).
 
-    The access and refresh tokens are encrypted (Fernet, key from TOKEN_ENCRYPTION_KEY)
-    before they are stored, so a leaked database does not give access to anyone's bank.
+    The access token is encrypted (Fernet, key from TOKEN_ENCRYPTION_KEY) before it is
+    stored, so a leaked database does not give access to anyone's bank.
     """
 
     __tablename__ = "bank_connections"
@@ -120,8 +120,8 @@ class BankConnection(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     provider: Mapped[str] = mapped_column(String(100))  # the bank's name, for display
+    item_id: Mapped[str] = mapped_column(String(100))  # Plaid's id for the connection
     access_token: Mapped[str] = mapped_column(Text)  # encrypted
-    refresh_token: Mapped[str | None] = mapped_column(Text)  # encrypted
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sync_cursor: Mapped[str | None] = mapped_column(Text)  # where the next sync carries on
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

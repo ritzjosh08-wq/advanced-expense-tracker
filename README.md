@@ -57,10 +57,10 @@ of realistic sample data, with no sign-up needed. You can also register your own
 - **Ask your data:** ask questions in plain English ("what were my biggest purchases this
   year?") and Claude answers from your own expenses through read-only, per-user tools. It is
   off until an Anthropic API key is set on the server (see below)
-- **Bank sync:** connect a bank through UK Open Banking (TrueLayer, sandbox by default) and pull
-  in card and account spending with one click; categories are predicted and nothing is added
-  twice. Off until TrueLayer keys are set on the server (see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 221 pytest tests and
+- **Bank sync:** connect a bank with Plaid (Sandbox by default) and pull in card and account
+  spending with one click; categories are predicted and nothing is added twice. Off until
+  Plaid keys are set on the server (see below)
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 222 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -219,9 +219,9 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `FRONTEND_URL` | backend | Address used in emailed links (default `http://localhost:5173`) |
 | `DEMO_EMAIL` | backend | Optional: email of the shared demo account; enables the one-click demo login |
 | `ANTHROPIC_API_KEY` | backend | Optional: switches on "Ask your data". Without it the assistant is off |
-| `TRUELAYER_CLIENT_ID`, `TRUELAYER_CLIENT_SECRET` | backend | Optional: switch on bank sync (with `TOKEN_ENCRYPTION_KEY`) |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET` | backend | Optional: switch on bank sync (with `TOKEN_ENCRYPTION_KEY`) |
 | `TOKEN_ENCRYPTION_KEY` | backend | Fernet key that encrypts stored bank tokens |
-| `TRUELAYER_ENV`, `TRUELAYER_REDIRECT_URI` | backend | Optional: `sandbox` (default) or `live`; redirect defaults to `FRONTEND_URL/bank/callback` |
+| `PLAID_ENV`, `PLAID_COUNTRY_CODES` | backend | Optional: `sandbox` (default) or `production`; countries offered in Link (default `GB`) |
 | `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
 | `MODEL_DIR` | backend | Optional: folder for saved category models (default: the system temp folder) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
@@ -267,8 +267,8 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/assistant/status` | Whether "Ask your data" is switched on (public) |
 | POST | `/assistant/ask` | `{question, history}` → `{answer, tools_used}`; rate-limited per user |
 | GET | `/banking/status` | Whether bank sync is on, sandbox or live, and your connections |
-| POST | `/banking/connect` | → `{url}`: TrueLayer's sign-in link for your bank |
-| POST | `/banking/callback` | `{code, state}` from TrueLayer's redirect → the saved connection |
+| POST | `/banking/connect` | → `{link_token}` for opening Plaid Link |
+| POST | `/banking/link` | `{public_token, institution}` from Link → the saved connection |
 | POST | `/banking/sync` | Import new spending from every connected bank |
 | DELETE | `/banking/connections/{id}` | Disconnect a bank (synced expenses are kept) |
 | GET | `/ml/savings` | Next month's savings plan |
@@ -345,34 +345,40 @@ answer them are sent to Anthropic's API.
 
 ## How bank sync works
 
-[backend/app/banking.py](backend/app/banking.py) uses TrueLayer's Data API (UK Open Banking).
+[backend/app/banking.py](backend/app/banking.py) uses [Plaid](https://plaid.com) (Sandbox by
+default) to read card and account transactions from UK banks.
 
-1. **Connect:** the Import tab asks the API for TrueLayer's sign-in link. Its `state` is a
-   10-minute signed token naming the user, so the callback can only attach a bank to the
-   account that started it.
-2. **Sign in at the bank:** in the sandbox, choose Mock Bank and sign in with `john` / `doe`.
-   TrueLayer redirects to `/bank/callback` with a one-time code.
-3. **Save the connection:** the API swaps the code for access and refresh tokens and stores
-   them encrypted (Fernet, `TOKEN_ENCRYPTION_KEY`) in `bank_connections`. Tokens never reach
-   the browser; expired ones are refreshed automatically.
-4. **Sync:** card and account transactions from the last 90 days (later syncs: since the last
-   one, with a few days' overlap). Debits only. Categories are predicted by the same model as
-   statement imports, foreign currencies are converted, and the same results reveal plays.
+1. **Connect:** the Import tab asks the API for a Plaid Link token, made for the logged-in
+   user's id (no personal details are sent), and opens Plaid Link with it.
+2. **Sign in at the bank:** in the Sandbox, pick any bank and sign in with `user_good` /
+   `pass_good`. UK banks use OAuth, which opens in a pop-up.
+3. **Save the connection:** Link returns a one-time public token. The API swaps it for an
+   access token and stores that encrypted (Fernet, `TOKEN_ENCRYPTION_KEY`) in
+   `bank_connections`. Access tokens never reach the browser.
+4. **Sync:** Plaid's cursor-based `/transactions/sync` returns only what is new since the
+   last sync (the first one reaches back 90 days). Posted money going out becomes expenses;
+   money in and pending transactions are skipped. Categories are predicted by the same model
+   as statement imports, foreign currencies are converted, and the same results reveal plays.
+   The cursor moves on only once the expenses are saved, and paging restarts if the bank's
+   data changes midway, as Plaid asks.
 
-**No duplicates:** each synced expense keeps the bank's transaction id in `external_id`
+**No duplicates:** each synced expense keeps Plaid's transaction id in `external_id`
 (unique per user), and rows that match an expense uploaded from a statement (same date,
-amount, currency and description) are skipped. Disconnecting deletes the tokens but keeps the
-expenses. [tests/test_banking.py](backend/tests/test_banking.py) runs the whole flow against
-a fake TrueLayer, with no network or keys.
+amount, currency and description) are skipped. Disconnecting removes the connection at Plaid
+and deletes the token but keeps the expenses.
+[tests/test_banking.py](backend/tests/test_banking.py) runs the whole flow against a fake
+Plaid, with no network or keys.
 
-To switch it on: sign up at [console.truelayer.com](https://console.truelayer.com) (sandbox is
-free), add `https://<your-site>/bank/callback` (or `http://localhost:5173/bank/callback`) as an
-allowed redirect URI, and set `TRUELAYER_CLIENT_ID`, `TRUELAYER_CLIENT_SECRET` and
-`TOKEN_ENCRYPTION_KEY` on the API. Make the key with:
+To switch it on: sign up at [dashboard.plaid.com](https://dashboard.plaid.com) (Sandbox is
+free and self-serve), copy the client id and Sandbox secret, and set `PLAID_CLIENT_ID`,
+`PLAID_SECRET` and `TOKEN_ENCRYPTION_KEY` on the API. No redirect URI is needed for desktop
+browsers. Make the key with:
 
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
+
+If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_CODES=US`.
 
 ## How currencies work
 
@@ -460,4 +466,4 @@ in `cli/expenses.json`).
 - [x] scikit-learn categoriser with a model report, statsmodels forecast with prediction
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
 - [x] "Ask your data" assistant using LLM tool calling
-- [x] UK Open Banking sync (TrueLayer sandbox)
+- [x] Bank sync with Plaid (Sandbox)

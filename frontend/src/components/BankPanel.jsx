@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { openPlaidLink } from '../utils/plaid'
 
 // Shared with the statement import: the same animated summary after a sync.
 const ImportReveal = lazy(() => import('./ImportReveal'))
@@ -9,12 +10,12 @@ function syncedLabel(iso) {
   return `Last synced ${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
 }
 
-// Connect a bank through TrueLayer (Open Banking), then pull in new card and account spending.
-export default function BankPanel({ colors = {}, onStatus, onConnect, onSync, onDisconnect, notice }) {
+// Connect a bank with Plaid Link, then pull in new card and account spending.
+export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, onSync, onDisconnect }) {
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [message, setMessage] = useState(notice ?? '')
+  const [message, setMessage] = useState('')
   const [reveal, setReveal] = useState(null)
 
   useEffect(() => {
@@ -42,8 +43,12 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onSync, on
 
   const connect = () =>
     run('connect', async () => {
-      const { url } = await onConnect()
-      window.location.assign(url) // TrueLayer sends the person back to /bank/callback
+      const { link_token: linkToken } = await onConnect()
+      const linked = await openPlaidLink(linkToken)
+      if (!linked) return // closed without connecting
+      const connection = await onLinked(linked.publicToken, linked.institution)
+      setStatus(await onStatus())
+      setMessage(`Connected ${connection.provider}. Press “Sync now” to bring in your spending.`)
     })
 
   const sync = () =>
@@ -51,11 +56,14 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onSync, on
       const result = await onSync()
       setStatus(await onStatus())
       if (result.imported > 0) setReveal(result)
+      const loading = result.still_loading
+        ? ' Your bank is still sending older transactions, so sync again in a minute.'
+        : ''
       setMessage(
-        result.imported > 0
+        (result.imported > 0
           ? `Added ${result.imported} ${result.imported === 1 ? 'expense' : 'expenses'}` +
               (result.skipped_duplicates ? `, skipped ${result.skipped_duplicates} you already had.` : '.')
-          : 'Nothing new since the last sync.',
+          : 'Nothing new since the last sync.') + loading,
       )
     })
 
@@ -93,9 +101,9 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onSync, on
         <>
           {status.sandbox && (
             <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
-              This is TrueLayer’s test environment: choose <strong className="text-fg">Mock Bank</strong>{' '}
-              and sign in with <strong className="text-fg">john</strong> /{' '}
-              <strong className="text-fg">doe</strong>. No real bank data is used.
+              This is Plaid’s test environment: pick any bank and sign in with{' '}
+              <strong className="text-fg">user_good</strong> /{' '}
+              <strong className="text-fg">pass_good</strong>. No real bank data is used.
             </p>
           )}
 
@@ -141,7 +149,7 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onSync, on
                   : 'rounded-lg bg-accent px-4 py-2 font-medium text-accent-ink hover:bg-accent-strong disabled:opacity-50'
               }
             >
-              {busy === 'connect' ? 'Opening your bank…' : connections.length > 0 ? 'Connect another bank' : 'Connect a bank'}
+              {busy === 'connect' ? 'Connecting…' : connections.length > 0 ? 'Connect another bank' : 'Connect a bank'}
             </button>
           </div>
         </>
