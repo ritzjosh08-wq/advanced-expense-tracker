@@ -35,12 +35,21 @@ function ChartTooltip({ active, payload }) {
       <br />
       {formatMoney(value)}
       {!row.projected && ` · ${row.count} ${row.count === 1 ? 'expense' : 'expenses'}`}
+      {row.projected && row.interval80 && (
+        <>
+          <br />
+          <span className="text-fg-subtle">
+            80% likely: {formatMoney(row.interval80[0])} to {formatMoney(row.interval80[1])}
+          </span>
+        </>
+      )}
     </div>
   )
 }
 
 // Monthly totals as a glowing line over a gradient area. `projection` ({month, total})
-// is drawn as a dashed gold segment from the last month, for forecasts.
+// is drawn as a dashed gold segment from the last month, for forecasts. Its optional
+// `interval80` / `interval95` ({lower, upper}) fan out from the last month as shaded bands.
 export function LineChart({ months, projection, height = 220 }) {
   const id = useId().replace(/:/g, '')
   const reducedMotion = useReducedMotion()
@@ -51,10 +60,26 @@ export function LineChart({ months, projection, height = 220 }) {
     // The forecast line starts at the last real month so the two lines join.
     forecast: projection && i === months.length - 1 ? Number(row.total) : undefined,
   }))
+  const bands = projection ? ['interval95', 'interval80'].filter((key) => projection[key]) : []
   if (projection) {
-    rows.push({ month: projection.month, total: undefined, forecast: Number(projection.total), projected: true, count: 0 })
+    const last = rows.at(-1)
+    for (const key of bands) {
+      if (last) last[key] = [last.total, last.total]
+    }
+    rows.push({
+      month: projection.month,
+      total: undefined,
+      forecast: Number(projection.total),
+      projected: true,
+      count: 0,
+      ...Object.fromEntries(
+        bands.map((key) => [key, [Number(projection[key].lower), Number(projection[key].upper)]]),
+      ),
+    })
   }
-  const yMax = niceMax(Math.max(0, ...rows.map((row) => row.total ?? row.forecast ?? 0)))
+  const yMax = niceMax(
+    Math.max(0, ...rows.map((row) => Math.max(row.total ?? 0, row.forecast ?? 0, row.interval95?.[1] ?? 0))),
+  )
 
   return (
     <div>
@@ -113,6 +138,18 @@ export function LineChart({ months, projection, height = 220 }) {
               connectNulls={false}
               isAnimationActive={!reducedMotion}
             />
+            {bands.map((key) => (
+              <Area
+                key={key}
+                type="linear"
+                dataKey={key}
+                stroke="none"
+                fill={PROJECTION_COLOR}
+                fillOpacity={key === 'interval80' ? 0.22 : 0.1}
+                activeDot={false}
+                isAnimationActive={!reducedMotion}
+              />
+            ))}
             {projection && (
               <Line
                 type="linear"
@@ -144,7 +181,12 @@ export function LineChart({ months, projection, height = 220 }) {
                 {formatMonth(row.month, { long: true })}
                 {row.projected && ' (forecast)'}
               </th>
-              <td>{formatMoney(row.projected ? row.forecast : row.total)}</td>
+              <td>
+                {formatMoney(row.projected ? row.forecast : row.total)}
+                {row.projected &&
+                  row.interval80 &&
+                  ` (80% interval ${formatMoney(row.interval80[0])} to ${formatMoney(row.interval80[1])})`}
+              </td>
             </tr>
           ))}
         </tbody>

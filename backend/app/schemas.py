@@ -234,14 +234,36 @@ class CategoryPrediction(BaseModel):
     alternatives: list[dict]
 
 
+class Interval(BaseModel):
+    lower: Decimal
+    upper: Decimal
+
+
+class BacktestScore(BaseModel):
+    method: Literal["trend", "average", "ets", "naive"]
+    mae: float
+    mape: float | None
+
+
+class Backtest(BaseModel):
+    months_tested: int
+    horizon: int
+    chosen: Literal["trend", "average", "ets"]
+    models: list[BacktestScore]
+    skill: float | None
+
+
 class Forecast(BaseModel):
     month: str
     predicted: Decimal | None
-    method: Literal["none", "average", "trend"]
+    method: Literal["none", "average", "trend", "ets"]
     based_on_months: int
     current_month: str
     current_month_spent: Decimal
     history: list[MonthlyTotal]
+    interval_80: Interval | None = None
+    interval_95: Interval | None = None
+    backtest: Backtest | None = None
 
 
 class Anomaly(BaseModel):
@@ -250,6 +272,64 @@ class Anomaly(BaseModel):
     ratio: float
     score: float
     reason: str
+    reasons: list[str]
+    method: Literal["isolation_forest", "robust_z"]
+
+
+class ModelScore(BaseModel):
+    name: str
+    key: str
+    accuracy: float
+    macro_f1: float
+    weighted_f1: float
+
+
+class CategoryScore(BaseModel):
+    category: str
+    precision: float
+    recall: float
+    f1: float
+    support: int
+
+
+class ConfusionMatrix(BaseModel):
+    labels: list[str]
+    matrix: list[list[int]]
+
+
+class ModelReport(BaseModel):
+    status: Literal["ok", "not_enough_data"]
+    examples: int
+    excluded_categories: list[str]
+    message: str | None = None
+    folds: int | None = None
+    other_predictions: int = 0
+    models: list[ModelScore] = []
+    per_category: list[CategoryScore] = []
+    confusion: ConfusionMatrix | None = None
+    top_terms: dict[str, list[str]] = {}
+
+
+class PersonaTrait(BaseModel):
+    label: str
+    you: str
+    typical: str
+
+
+class PersonaModelInfo(BaseModel):
+    clusters: int
+    population: int
+    silhouette: float
+    purity: float
+
+
+class Persona(BaseModel):
+    status: Literal["ok", "not_enough_data"]
+    message: str | None = None
+    persona: str | None = None
+    description: str | None = None
+    traits: list[PersonaTrait] = []
+    model: PersonaModelInfo | None = None
 
 
 

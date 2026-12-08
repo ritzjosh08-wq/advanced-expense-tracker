@@ -9,6 +9,7 @@ from sqlalchemy import Select, extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import exchange, importer, ml, schemas
+from app.analytics import categoriser
 from app.currencies import check_places, quantum, round_money
 from app.models import Budget, Category, Expense, PasswordResetToken, User
 from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
@@ -416,7 +417,8 @@ def summarise_by_category(rows: list[dict]) -> list[dict]:
 TRAINING_LIMIT = 2000  # most recent labelled expenses used to personalise the model
 
 
-def train_classifier(db: Session, user_id: int) -> ml.CategoryClassifier:
+def labelled_examples(db: Session, user_id: int) -> list[tuple[str, str]]:
+    """The user's most recent (note, category) pairs, oldest first."""
     rows = db.execute(
         select(Expense.note, Category.name)
         .join(Expense.category)
@@ -424,7 +426,12 @@ def train_classifier(db: Session, user_id: int) -> ml.CategoryClassifier:
         .order_by(Expense.id.desc())
         .limit(TRAINING_LIMIT)
     ).all()
-    return ml.CategoryClassifier.train([(note, name) for note, name in rows])
+    return [(note, name) for note, name in reversed(rows)]
+
+
+def train_classifier(db: Session, user_id: int) -> categoriser.TfidfCategoriser:
+    """The user's TF-IDF + logistic regression model (reused from disk when unchanged)."""
+    return categoriser.load_or_train(user_id, labelled_examples(db, user_id))
 
 
 def get_category_month_totals(db: Session, user_id: int) -> dict[str, dict[str, Decimal]]:

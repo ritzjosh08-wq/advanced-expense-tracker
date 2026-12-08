@@ -45,12 +45,16 @@ of realistic sample data, with no sign-up needed. You can also register your own
   can switch the base currency at any time (everything is converted again). Imports find the
   statement's currency themselves
 - **Budgets:** a monthly limit per category, with "close to limit" (80%) and "over budget" alerts
-- **Data science:**
-  - *Auto-categorise:* predicts the category from the note while you type and during import
-  - *Forecast:* next month's spending from a least-squares trend over recent months
-  - *Anomaly detection:* flags expenses far above your usual spending in that category
+- **Data science** (scikit-learn and statsmodels; see [the analysis notebook](notebooks/analysis.ipynb)):
+  - *Auto-categorise:* TF-IDF + logistic regression predicts the category from the note, even
+    bank-statement spellings like `SAINSBURYS S/MKT 2041`; a cross-validated model report shows
+    accuracy, F1, a confusion matrix and the words behind each category
+  - *Forecast:* next month's spending with 80% and 95% prediction intervals, from whichever of
+    trend, average or exponential smoothing wins a backtest, compared with a naive forecast
+  - *Anomaly detection:* an IsolationForest flags unusually large expenses and says why
+  - *Spending persona:* KMeans clusters learned from a synthetic population
   - *Savings plan:* income minus forecast, plus category-by-category cut-backs
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 163 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 193 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -87,7 +91,7 @@ calls functions in `crud.py`. Models live in `models.py`, request and response s
 |---|---|
 | Frontend | React 19, React Router, Vite, Tailwind CSS 4, Recharts, Motion, canvas-confetti, oxlint |
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2, Pydantic v2, Alembic, PyJWT, pwdlib (Argon2), pypdf |
-| Data / ML | Naive Bayes text classifier, least-squares forecasting, robust z-scores (median / MAD), all in plain Python |
+| Data / ML | scikit-learn (TF-IDF, logistic regression, IsolationForest, KMeans), statsmodels (OLS, ETS), pandas, NumPy, joblib, Jupyter |
 | Database | PostgreSQL (Neon in production, local Postgres or Docker in development) |
 | Testing | pytest with a separate test database, FastAPI `TestClient`, dependency overrides |
 | DevOps | Docker, Docker Compose, Render Blueprint (`render.yaml`), GitHub Actions |
@@ -208,6 +212,7 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `CORS_ORIGINS` | backend | Comma-separated allowed frontend origins (default `http://localhost:5173`) |
 | `FRONTEND_URL` | backend | Address used in emailed links (default `http://localhost:5173`) |
 | `DEMO_EMAIL` | backend | Optional: email of the shared demo account; enables the one-click demo login |
+| `MODEL_DIR` | backend | Optional: folder for saved category models (default: the system temp folder) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
 | `VITE_API_URL` | frontend | Base URL of the API, baked in at build time (default `http://localhost:8000`) |
 
@@ -244,8 +249,10 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | DELETE | `/budgets/{id}` | Delete a budget |
 | GET | `/budgets/status` | Spending vs. each budget; `?month=YYYY-MM` (default: this month) |
 | GET | `/ml/categorise` | `?note=Tesco` → predicted category and confidence |
-| GET | `/ml/forecast` | Next month's predicted spending |
-| GET | `/ml/anomalies` | Unusually large expenses (`?limit=`, up to 100) |
+| GET | `/ml/forecast` | Next month's predicted spending, 80% / 95% intervals and the backtest |
+| GET | `/ml/anomalies` | Unusually large expenses with reasons (`?limit=`, up to 100) |
+| GET | `/ml/model-report` | Cross-validated accuracy of the category model on your labels |
+| GET | `/ml/persona` | Your spending persona and how you compare with it |
 | GET | `/ml/savings` | Next month's savings plan |
 | GET | `/currencies` | Every supported currency with its decimal places |
 | GET | `/currencies/rate` | Exchange rate on a day (`?source=EUR&target=GBP&on=2026-12-01`; target defaults to your base currency) |
@@ -255,23 +262,45 @@ query filters: `category`, `start_date`, `end_date` (ISO dates, inclusive).
 
 ## How the data science works
 
-All models are plain Python in [backend/app/ml.py](backend/app/ml.py), with no heavy
-dependencies, and they retrain on each request (fast at personal-finance data sizes).
+The models live in [backend/app/analytics/](backend/app/analytics/) and are measured in
+[notebooks/analysis.ipynb](notebooks/analysis.ipynb) on a seeded, synthetic, multi-currency
+dataset (300 people, 116k expenses). The original plain-Python models in
+[backend/app/ml.py](backend/app/ml.py) remain as baselines and as fallbacks for small data.
 
-- **Auto-categorise:** a multinomial Naive Bayes classifier over the words in the note.
-  It starts from a built-in list of well-known UK merchants ("tesco", "trainline",
-  "netflix", …) and learns from your own labelled expenses, which count three times as
-  much, so your corrections win. Suggestions under 50% confidence are not used.
-- **Forecast:** a least-squares trend over up to the last 6 complete months (missing months
-  count as 0), extrapolated to next month. With fewer than 3 months it uses the average.
-  The current month is left out because it is still in progress.
-- **Anomalies:** for each category with at least 5 expenses, an expense is flagged when its
-  modified z-score (based on the median and the median absolute deviation, which outliers
-  can't skew) is at least 3.5 *and* it is at least 1.5× the typical amount.
+- **Auto-categorise** (`categoriser.py`): TF-IDF over words, word pairs and 3-5 character
+  pieces of words, then logistic regression. It learns from a built-in list of UK merchants and
+  from your own labelled expenses, which count six times as much, so your corrections win after
+  two or three examples. Each user's fitted model is saved with joblib and reused until their
+  labels change. `GET /ml/model-report` runs stratified 5-fold cross-validation on your labels
+  against the previous Naive Bayes model and a most-common-category baseline. On statement-style
+  synthetic notes: 98.8% accuracy and 0.83 macro-F1 (Naive Bayes 0.80, baseline 0.08).
+- **Forecast** (`forecasting.py`): candidates are an OLS trend over the last 6 full months, their
+  average, and damped Holt exponential smoothing (statsmodels ETS, from 10 months). A
+  rolling-origin backtest forecasts each recent month two steps ahead (next month is two steps
+  past the last full month); the lowest mean absolute error wins, and the result is compared
+  with a naive "same as last month" forecast. The 80% / 95% ranges are statsmodels' prediction
+  intervals. Synthetic result: about 10% MAPE vs 12% for naive, better than naive for 88% of people.
+- **Anomalies** (`anomalies.py`): an IsolationForest over log amount, ratio to the category
+  median, robust z-score, how often the merchant appears and whether it was paid in another
+  currency. An expense is shown when the forest isolates it (1% contamination) *and* it is at
+  least 1.5x the category's usual amount, with its reasons. Precision on planted anomalies:
+  0.45 vs 0.17 for the earlier z-score rule, at 96% recall. Under 30 expenses the z-score rule is used.
+- **Spending persona** (`personas.py`): each person becomes 12 currency-free numbers (category
+  shares, monthly spend, purchases a month, weekend and foreign-currency shares). KMeans (k=6,
+  chosen by silhouette, 0.71) is fitted on 300 synthetic people from six archetypes, and you are
+  matched to the nearest cluster.
 - **Savings plan:** income minus next month's forecast is what you can save at your usual
   pace. Cut-backs compare each category's last two full months with its median month: if you
   have been spending more than usual, getting back to usual is the saving; otherwise flexible
   categories (entertainment, shopping, eating out…) get a 10% trim. Essentials are left alone.
+
+To regenerate the data or the notebook (from the repository root):
+
+```bash
+backend/venv/bin/python backend/scripts/generate_synthetic.py --users 300 --out synthetic.csv
+backend/venv/bin/pip install -r backend/requirements-notebook.txt
+backend/venv/bin/python notebooks/build_notebook.py
+```
 
 ## How currencies work
 
@@ -334,8 +363,9 @@ served so the link opens the right page.
 ## Project layout
 
 ```
-backend/              FastAPI app (app/), Alembic migrations (alembic/), tests (tests/),
-                      demo data script (scripts/seed_demo.py)
+backend/              FastAPI app (app/, models in app/analytics/), Alembic migrations
+                      (alembic/), tests (tests/), demo data and synthetic data scripts (scripts/)
+notebooks/            analysis.ipynb and the script that builds and runs it
 frontend/             React single-page app
 samples/              Example statements (CSV, PDF, QIF) for trying the import
 docs/screenshots/     Images used in this README
@@ -355,7 +385,7 @@ in `cli/expenses.json`).
 - [x] Radiant glassmorphism redesign with Recharts
 - [x] Multi-currency support (every ISO 4217 currency, historical exchange rates)
 - [x] Game-style "results reveal" after importing a statement
-- [ ] scikit-learn categoriser with a model report, statsmodels forecast with confidence
+- [x] scikit-learn categoriser with a model report, statsmodels forecast with prediction
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
 - [ ] "Ask your data" assistant using LLM tool calling
 - [ ] UK Open Banking sync (TrueLayer sandbox)

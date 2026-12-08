@@ -124,6 +124,10 @@ export const api = {
 
   getSavings: (token) => request('/ml/savings', { token }),
 
+  getPersona: (token) => request('/ml/persona', { token }),
+
+  getModelReport: (token) => request('/ml/model-report', { token }),
+
   // Downloads the filtered expenses as a CSV file via a temporary object URL.
   exportCsv: async (token, filters) => {
     const response = await fetch(`${API_URL}${withQuery('/expenses/export', filters)}`, {

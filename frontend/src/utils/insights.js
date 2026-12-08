@@ -3,6 +3,15 @@ export const METHOD_TEXT = {
   none: () => 'Not enough history yet',
   average: (n) => `Average of your last ${n} full ${n === 1 ? 'month' : 'months'}`,
   trend: (n) => `Trend across your last ${n} full months`,
+  ets: (n) => `Exponential smoothing over your last ${n} full months`,
+}
+
+// Short names for the forecasting models in the backtest table.
+export const MODEL_NAMES = {
+  trend: 'Trend line (6 months)',
+  average: 'Average (6 months)',
+  ets: 'Exponential smoothing',
+  naive: 'Same as last month',
 }
 
 // Change between the forecast and the last full month, or null.

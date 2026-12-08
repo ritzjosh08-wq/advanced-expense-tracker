@@ -97,3 +97,10 @@ def fake_rates(monkeypatch):
 
     monkeypatch.setattr(exchange, "fetch_rates", fetch)
     return downloaded
+
+
+@pytest.fixture(autouse=True)
+def model_dir(tmp_path, monkeypatch):
+    """Saved categoriser models go to a fresh folder per test, never a shared one."""
+    monkeypatch.setenv("MODEL_DIR", str(tmp_path / "models"))
+    return tmp_path / "models"

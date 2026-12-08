@@ -23,6 +23,12 @@ export function ForecastCard({ forecast, onExpand }) {
               {Math.abs(change.percent).toFixed(0)}%) on last month
             </p>
           )}
+          {forecast.interval_80 && (
+            <p className="text-sm text-fg-muted">
+              80% likely between {formatMoney(forecast.interval_80.lower)} and{' '}
+              {formatMoney(forecast.interval_80.upper)}
+            </p>
+          )}
           <p className="text-sm text-fg-subtle">{METHOD_TEXT[forecast.method](forecast.based_on_months)}.</p>
           <p className="text-sm text-fg-subtle">
             {formatMoney(forecast.current_month_spent)} spent so far in{' '}
@@ -45,6 +51,9 @@ export function AnomalyItem({ item }) {
           {formatDate(item.expense.expense_date)} · {item.expense.category.name} · usually{' '}
           {formatMoney(item.typical)}
         </span>
+        {item.reasons?.length > 1 && (
+          <span className="block truncate text-xs text-fg-subtle">{item.reasons.slice(1).join('. ')}</span>
+        )}
       </span>
       <span className="shrink-0 text-right">
         <span className="block font-medium text-fg tabular-nums">{formatMoney(item.expense.amount)}</span>
@@ -71,6 +80,55 @@ export function AnomaliesCard({ anomalies, onExpand }) {
             <p className="mt-2 text-xs text-fg-subtle">and {anomalies.length - shown.length} more</p>
           )}
         </>
+      )}
+    </ChartCard>
+  )
+}
+
+export function PersonaCard({ persona, onExpand }) {
+  if (!persona) return null
+  const ready = persona.status === 'ok'
+  return (
+    <ChartCard title="Your spending persona" subtitle="Who you spend like" onExpand={ready ? onExpand : undefined}>
+      {ready ? (
+        <div className="space-y-2">
+          <p className="font-serif text-3xl text-fg">{persona.persona}</p>
+          <p className="text-sm text-fg-muted">{persona.description}</p>
+          <p className="text-xs text-fg-subtle">
+            {persona.traits[0].label}: you {persona.traits[0].you}, typical {persona.traits[0].typical}
+          </p>
+        </div>
+      ) : (
+        <EmptyChart>{persona.message}</EmptyChart>
+      )}
+    </ChartCard>
+  )
+}
+
+export function ModelReportCard({ report, onExpand }) {
+  const main = report?.models?.[0]
+  const baseline = report?.models?.find((m) => m.key === 'most_common')
+  return (
+    <ChartCard
+      title="Category predictions"
+      subtitle="How often the suggested category is right"
+      onExpand={report?.status === 'ok' ? onExpand : undefined}
+    >
+      {!report ? (
+        <EmptyChart>Measuring accuracy…</EmptyChart>
+      ) : report.status !== 'ok' ? (
+        <EmptyChart>{report.message}</EmptyChart>
+      ) : (
+        <div className="space-y-2">
+          <p className="font-serif text-4xl text-fg tabular-nums">{+(main.accuracy * 100).toFixed(1)}%</p>
+          <p className="text-sm text-fg-muted">
+            right on {report.examples} of your labelled expenses, each predicted by a model that
+            hadn’t seen it
+          </p>
+          <p className="text-xs text-fg-subtle">
+            Guessing your most common category would score {+(baseline.accuracy * 100).toFixed(1)}%.
+          </p>
+        </div>
       )}
     </ChartCard>
   )

@@ -11,3 +11,6 @@ node_modules/
 .DS_Store
 
 expenses.json
+# Generated synthetic data and notebook checkpoints
+synthetic*.csv
+.ipynb_checkpoints/

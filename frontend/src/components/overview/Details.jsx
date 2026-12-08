@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { buildSlices, fillMonths } from '../../utils/chartData'
 import { formatDate, formatMoney, formatMonth } from '../../utils/format'
 import { Donut, Swatch } from '../CategoryPieChart'
-import { forecastChange, METHOD_TEXT } from '../../utils/insights'
+import { forecastChange, METHOD_TEXT, MODEL_NAMES } from '../../utils/insights'
 import { LineChart } from '../MonthlyLineChart'
 import { IncomeForm } from '../SavingsCard'
 
@@ -216,34 +216,107 @@ export function ForecastDetail({ forecast }) {
 
       {history.length > 0 && predicted !== null ? (
         <div>
-          <LineChart months={history} projection={{ month: forecast.month, total: predicted, count: 0 }} height={300} />
-          <p className="mt-2 flex items-center gap-4 text-xs text-fg-subtle">
+          <LineChart
+            months={history}
+            projection={{
+              month: forecast.month,
+              total: predicted,
+              interval80: forecast.interval_80,
+              interval95: forecast.interval_95,
+            }}
+            height={300}
+          />
+          <p className="mt-2 flex flex-wrap items-center gap-4 text-xs text-fg-subtle">
             <span className="flex items-center gap-1.5">
               <span className="h-0.5 w-5 bg-[#338ced]" aria-hidden="true" /> Full months
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-0 w-5 border-t-2 border-dashed border-accent" aria-hidden="true" /> Forecast
             </span>
+            {forecast.interval_80 && (
+              <>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-5 rounded-sm bg-[#e7c27d]/40" aria-hidden="true" /> 80% likely range
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-5 rounded-sm bg-[#e7c27d]/15" aria-hidden="true" /> 95% likely range
+                </span>
+              </>
+            )}
           </p>
         </div>
       ) : (
         <p className="text-fg-subtle">Add at least one full month of expenses to get a forecast.</p>
       )}
 
+      {forecast.backtest && <BacktestTable backtest={forecast.backtest} />}
+
       <section className="space-y-2">
         <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
         <Explainer>
-          {METHOD_TEXT[forecast.method](forecast.based_on_months)}. With three or more full months, the
-          forecast follows the straight-line trend through them (a least-squares fit), so steadily rising
-          or falling spending carries on. With fewer, it uses your average month. The current month is
-          left out because it isn’t finished yet, and months with no expenses count as {formatMoney(0)}.
+          {METHOD_TEXT[forecast.method](forecast.based_on_months)}. Three models compete: a straight-line
+          trend through your last six full months, the average of those months, and (with ten months or
+          more) damped exponential smoothing, which weighs recent months most. Each one replays your past:
+          it forecasts a month you’ve already had from the months before it, and the one with the smallest
+          average miss is used. The shaded ranges are statistical prediction intervals: next month should
+          land in the darker band four times out of five.
         </Explainer>
         <Explainer>
-          One unusually expensive month pulls the trend up, so check the unusual expenses too if the
-          forecast looks high.
+          The current month is left out because it isn’t finished yet, and months with no expenses count
+          as {formatMoney(0)}. One unusually expensive month widens the range, so check the unusual
+          expenses too if it looks high.
         </Explainer>
       </section>
     </div>
+  )
+}
+
+function BacktestTable({ backtest }) {
+  const naive = backtest.models.find((m) => m.method === 'naive')
+  return (
+    <section>
+      <h3 className="font-serif text-lg text-fg">How each model would have done</h3>
+      <p className="text-sm text-fg-subtle">
+        Forecasting each of your last {backtest.months_tested} months, two months ahead, from the months
+        before it.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line">
+            <tr>
+              <th className={th}>Model</th>
+              <th className={`${th} text-right`}>Average miss</th>
+              <th className={`${th} text-right`}>Average miss (%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {backtest.models.map((model) => (
+              <tr
+                key={model.method}
+                className={`border-b border-line/60 ${model.method === backtest.chosen ? 'bg-accent/10' : ''}`}
+              >
+                <td className={`${td} text-fg`}>
+                  {MODEL_NAMES[model.method]}
+                  {model.method === backtest.chosen && <span className="ml-2 text-xs text-accent">used</span>}
+                  {model.method === 'naive' && <span className="ml-2 text-xs text-fg-subtle">baseline</span>}
+                </td>
+                <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(model.mae)}</td>
+                <td className={`${td} text-right text-fg-muted tabular-nums`}>
+                  {model.mape == null ? '—' : `${model.mape}%`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {backtest.skill != null && naive && (
+        <p className="mt-2 text-sm text-fg-muted">
+          {backtest.skill > 0
+            ? `${Math.round(backtest.skill * 100)}% smaller misses than assuming next month repeats the last.`
+            : 'No better than assuming next month repeats the last yet; more months of history will help.'}
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -253,10 +326,12 @@ export function AnomaliesDetail({ anomalies }) {
   return (
     <div className="space-y-6">
       <Explainer>
-        An expense is flagged when it is much larger than your usual spending in the same category: at
-        least 1.5 times the typical amount, and far outside your normal range (a robust z-score of 3.5 or
-        more, based on the median, so one big purchase can’t hide another). Each category needs at least
-        5 expenses before anything is flagged.
+        An isolation forest (a machine-learning model) learns what your normal spending looks like from
+        each expense’s size, how it compares with the usual amount in its category, how familiar the
+        merchant is, and whether it was paid in another currency. Expenses it can single out unusually
+        easily, and that are at least 1.5 times the usual amount, are flagged with the reasons they stand
+        out. With fewer than 30 expenses, a simpler rule is used: far outside the category’s normal range
+        on a robust z-score. Each category needs at least 5 expenses before anything is flagged.
       </Explainer>
       {anomalies.length === 0 ? (
         <p className="text-fg-subtle">Nothing unusual right now.</p>
@@ -268,6 +343,7 @@ export function AnomaliesDetail({ anomalies }) {
                 <th className={th}>Date</th>
                 <th className={th}>Category</th>
                 <th className={th}>Note</th>
+                <th className={th}>Why it stands out</th>
                 <th className={`${th} text-right`}>Usually</th>
                 <th className={`${th} text-right`}>Times usual</th>
                 <th className={`${th} text-right`}>Amount</th>
@@ -279,6 +355,13 @@ export function AnomaliesDetail({ anomalies }) {
                   <td className={`${td} whitespace-nowrap text-fg-muted`}>{formatDate(item.expense.expense_date)}</td>
                   <td className={`${td} text-fg`}>{item.expense.category.name}</td>
                   <td className={`${td} text-fg-muted`}>{item.expense.note}</td>
+                  <td className={`${td} text-xs text-fg-subtle`}>
+                    <ul className="space-y-0.5">
+                      {(item.reasons ?? [item.reason]).map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  </td>
                   <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(item.typical)}</td>
                   <td className={`${td} text-right font-medium text-amber-300 tabular-nums`}>{item.ratio}×</td>
                   <td className={`${td} text-right font-medium text-fg tabular-nums`}>{formatMoney(item.expense.amount)}</td>
@@ -390,6 +473,201 @@ export function SavingsDetail({ plan, occupation, onSaveIncome }) {
             <li key={tip}>{tip}</li>
           ))}
         </ul>
+      </section>
+    </div>
+  )
+}
+
+// ---------- Spending persona ----------
+
+export function PersonaDetail({ persona }) {
+  if (persona?.status !== 'ok') return null
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="font-serif text-4xl text-fg">{persona.persona}</p>
+        <p className="mt-1 text-fg-muted">{persona.description}</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line">
+            <tr>
+              <th className={th}>Trait</th>
+              <th className={`${th} text-right`}>You</th>
+              <th className={`${th} text-right`}>Typical {persona.persona}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {persona.traits.map((trait) => (
+              <tr key={trait.label} className="border-b border-line/60">
+                <td className={`${td} text-fg`}>{trait.label}</td>
+                <td className={`${td} text-right font-medium text-fg tabular-nums`}>{trait.you}</td>
+                <td className={`${td} text-right text-fg-muted tabular-nums`}>{trait.typical}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <section className="space-y-2">
+        <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
+        <Explainer>
+          Your spending is summed up as a few numbers that don’t depend on currency or income: the share
+          going to each category, how much you spend a month, how often you buy things, how much happens
+          at weekends and how much is in other currencies. A k-means model grouped{' '}
+          {persona.model.population} simulated people into {persona.model.clusters} personas using the same
+          numbers (silhouette score {persona.model.silhouette}, where 1 means perfectly separate groups),
+          and you’re matched to the nearest one. It’s a summary of your spending pattern, not a judgement.
+        </Explainer>
+      </section>
+    </div>
+  )
+}
+
+// ---------- Category model report ----------
+
+// One decimal place, so 99.6% is not rounded up to a perfect score.
+const percent = (value) => `${+(value * 100).toFixed(1)}%`
+
+export function ModelReportDetail({ report }) {
+  if (report?.status !== 'ok') return null
+  const { labels, matrix } = report.confusion
+  const max = Math.max(1, ...matrix.flat())
+  return (
+    <div className="space-y-8">
+      <Explainer>
+        Each of your {report.examples} labelled expenses with a note was predicted by a model trained
+        without it ({report.folds}-fold cross-validation), so these scores show how the suggestions do on
+        expenses they haven’t seen.
+        {report.excluded_categories.length > 0 &&
+          ` Categories with fewer than 3 examples are left out: ${report.excluded_categories.join(', ')}.`}
+      </Explainer>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line">
+            <tr>
+              <th className={th}>Model</th>
+              <th className={`${th} text-right`}>Accuracy</th>
+              <th className={`${th} text-right`}>Macro F1</th>
+              <th className={`${th} text-right`}>Weighted F1</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.models.map((model, i) => (
+              <tr key={model.key} className={`border-b border-line/60 ${i === 0 ? 'bg-accent/10' : ''}`}>
+                <td className={`${td} text-fg`}>
+                  {model.name}
+                  {i === 0 && <span className="ml-2 text-xs text-accent">used</span>}
+                </td>
+                <td className={`${td} text-right tabular-nums text-fg`}>{percent(model.accuracy)}</td>
+                <td className={`${td} text-right tabular-nums text-fg-muted`}>{model.macro_f1.toFixed(2)}</td>
+                <td className={`${td} text-right tabular-nums text-fg-muted`}>{model.weighted_f1.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <section>
+        <h3 className="font-serif text-lg text-fg">Where it gets confused</h3>
+        <p className="text-sm text-fg-subtle">
+          Rows are the real category, columns the prediction. Off-diagonal cells are mistakes.
+          {report.other_predictions > 0 &&
+            ` ${report.other_predictions} ${
+              report.other_predictions === 1 ? 'prediction' : 'predictions'
+            } went to other categories or made no guess.`}
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="text-xs">
+            <thead>
+              <tr>
+                <th className="p-1.5" />
+                {labels.map((label) => (
+                  <th key={label} className="p-1.5 font-medium text-fg-subtle">
+                    <span className="block max-w-16 truncate" title={label}>
+                      {label}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.map((row, i) => (
+                <tr key={labels[i]}>
+                  <th className="p-1.5 text-right font-medium text-fg-subtle">{labels[i]}</th>
+                  {row.map((count, j) => (
+                    <td
+                      key={labels[j]}
+                      className={`min-w-11 rounded-md p-1.5 text-center tabular-nums ${
+                        count === 0 ? 'text-fg-subtle/50' : i === j ? 'text-fg' : 'font-medium text-amber-200'
+                      }`}
+                      style={{
+                        backgroundColor:
+                          count === 0
+                            ? 'transparent'
+                            : i === j
+                              ? `rgb(51 140 237 / ${0.15 + 0.55 * (count / max)})`
+                              : `rgb(231 194 125 / ${0.15 + 0.4 * Math.min(1, count / 5)})`,
+                      }}
+                    >
+                      {count}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        <section>
+          <h3 className="font-serif text-lg text-fg">By category</h3>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-line">
+                <tr>
+                  <th className={th}>Category</th>
+                  <th className={`${th} text-right`}>Precision</th>
+                  <th className={`${th} text-right`}>Recall</th>
+                  <th className={`${th} text-right`}>Expenses</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.per_category.map((row) => (
+                  <tr key={row.category} className="border-b border-line/60">
+                    <td className={`${td} text-fg`}>{row.category}</td>
+                    <td className={`${td} text-right tabular-nums text-fg-muted`}>{percent(row.precision)}</td>
+                    <td className={`${td} text-right tabular-nums text-fg-muted`}>{percent(row.recall)}</td>
+                    <td className={`${td} text-right tabular-nums text-fg-muted`}>{row.support}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <h3 className="font-serif text-lg text-fg">Words that point to each category</h3>
+          <dl className="mt-3 space-y-2 text-sm">
+            {Object.entries(report.top_terms).map(([category, terms]) => (
+              <div key={category}>
+                <dt className="text-fg">{category}</dt>
+                <dd className="text-fg-subtle">{terms.join(', ')}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+
+      <section className="space-y-2">
+        <h3 className="font-serif text-lg text-fg">How this is worked out</h3>
+        <Explainer>
+          Notes are turned into numbers with TF-IDF: whole words and word pairs, plus 3 to 5-letter pieces
+          of words, which catch bank-statement spellings like “SAINSBURYS S/MKT” or “AMZNMKTPLACE”. A
+          logistic-regression model learns from a built-in list of UK merchants and from your own labelled
+          expenses, which count six times as much, so your corrections win quickly. Precision is how often
+          a suggested category is right; recall is how many of a category’s expenses it finds.
+        </Explainer>
       </section>
     </div>
   )

@@ -11,13 +11,15 @@ import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
 import ImportPanel from '../components/ImportPanel'
 import Logo from '../components/Logo'
-import { AnomaliesCard, ForecastCard } from '../components/InsightCards'
+import { AnomaliesCard, ForecastCard, ModelReportCard, PersonaCard } from '../components/InsightCards'
 import Modal from '../components/Modal'
 import {
   AnomaliesDetail,
   CategoryDetail,
   ForecastDetail,
+  ModelReportDetail,
   MonthlyDetail,
+  PersonaDetail,
   SavingsDetail,
 } from '../components/overview/Details'
 import SavingsCard from '../components/SavingsCard'
@@ -39,6 +41,8 @@ const DETAILS = {
   forecast: { title: 'Next month forecast', subtitle: 'What your recent months suggest you’ll spend' },
   anomalies: { title: 'Unusual expenses', subtitle: 'Expenses much larger than usual for their category' },
   savings: { title: 'Savings plan', subtitle: 'How much you could put aside next month' },
+  persona: { title: 'Your spending persona', subtitle: 'The spending pattern closest to yours' },
+  model: { title: 'Category predictions', subtitle: 'How well the suggested categories match yours' },
 }
 
 export default function DashboardPage() {
@@ -135,6 +139,23 @@ export default function DashboardPage() {
       cancelled = true
     }
   }, [token, filters, filtersInvalid, budgetMonth, reloadKey, logout])
+
+  // Persona and model report take a moment to compute, so they load separately and
+  // never hold up the rest of the dashboard (the old values stay until new ones arrive).
+  const [learned, setLearned] = useState({ persona: null, report: null })
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([api.getPersona(token), api.getModelReport(token)])
+      .then(([persona, report]) => {
+        if (!cancelled) setLearned({ persona, report })
+      })
+      .catch(() => {
+        if (!cancelled) setLearned({ persona: null, report: null })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, reloadKey])
 
   const reload = () => setReloadKey((key) => key + 1)
   const showTab = (id) => setSearchParams(id === 'overview' ? {} : { tab: id })
@@ -316,6 +337,8 @@ export default function DashboardPage() {
               <MonthlyLineChart data={data.monthly} onExpand={() => setDetail('monthly')} />
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
               <AnomaliesCard anomalies={data.anomalies} onExpand={() => setDetail('anomalies')} />
+              <PersonaCard persona={learned.persona} onExpand={() => setDetail('persona')} />
+              <ModelReportCard report={learned.report} onExpand={() => setDetail('model')} />
             </div>
           </div>
         )}
@@ -396,6 +419,8 @@ export default function DashboardPage() {
         {detail === 'monthly' && <MonthlyDetail monthly={data.monthly} />}
         {detail === 'forecast' && <ForecastDetail forecast={data.forecast} />}
         {detail === 'anomalies' && <AnomaliesDetail anomalies={data.anomalies} />}
+        {detail === 'persona' && <PersonaDetail persona={learned.persona} />}
+        {detail === 'model' && <ModelReportDetail report={learned.report} />}
         {detail === 'savings' && (
           <SavingsDetail plan={data.savings} occupation={user?.occupation} onSaveIncome={handleSaveIncome} />
         )}
