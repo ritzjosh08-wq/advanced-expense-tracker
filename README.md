@@ -21,8 +21,8 @@ of realistic sample data, with no sign-up needed. You can also register your own
 | | |
 |---|---|
 | ![Login page](docs/screenshots/login.jpg) | ![Overview](docs/screenshots/overview.jpg) |
-| ![Charts](docs/screenshots/charts.jpg) | ![Spending by category, detail view](docs/screenshots/category-detail.jpg) |
-| ![Next month forecast](docs/screenshots/forecast-detail.jpg) | ![Savings plan](docs/screenshots/savings-detail.jpg) |
+| ![Charts](docs/screenshots/charts.jpg) | ![Light theme](docs/screenshots/light.jpg) |
+| ![Markets: indices and watchlist](docs/screenshots/markets.jpg) | ![Portfolio](docs/screenshots/portfolio.jpg) |
 
 ## Features
 
@@ -32,23 +32,23 @@ of realistic sample data, with no sign-up needed. You can also register your own
   every other session
 - **Expenses:** add, edit, delete and filter by category and date range; export to CSV
 - **Statement import:** PDF bank statements, CSV, and Quicken / Microsoft Money exports
-  (QIF, `.mif`, OFX/QFX), with a preview, automatic categories, and duplicates and income skipped.
+  (QIF, `.mif`, OFX/QFX), with a preview where you pick categories row by row or in bulk
+  (rows keep the file's category, or start as Uncategorised); duplicates and income are skipped.
   A short results reveal follows (the total counts up and each category lands as a card);
   Esc skips it, sound is off unless you turn it on, and it stays still with reduced motion.
   Category icons and lines live in `frontend/src/config/importReveal.js`
 - **Overview dashboard:** summary cards, a category donut chart and a monthly line chart with
-  the forecast (Recharts); click any card for an enlarged detail view with tables and explanations
-- **Design:** frosted-glass panels over a slowly drifting aurora; text meets WCAG AA contrast,
-  and the motion stops for people who ask for reduced motion
+  the forecast (Recharts); click any card for an enlarged detail view with tables
+- **Design:** a warm charcoal-and-espresso palette with one copper accent, plus a cream light
+  theme (toggle in the header). Colours are CSS-variable tokens used everywhere, charts
+  included; text meets WCAG AA contrast, focus is always visible, and motion stops for people
+  who ask for reduced motion
 - **Every currency:** record expenses in any of the 156 ISO 4217 currencies in circulation.
   Each one is converted to your base currency at the exchange rate on its own date, and you
   can switch the base currency at any time (everything is converted again). Imports find the
   statement's currency themselves
 - **Budgets:** a monthly limit per category, with "close to limit" (80%) and "over budget" alerts
 - **Data science** (scikit-learn and statsmodels; see [the analysis notebook](notebooks/analysis.ipynb)):
-  - *Auto-categorise:* TF-IDF + logistic regression predicts the category from the note, even
-    bank-statement spellings like `SAINSBURYS S/MKT 2041`; a cross-validated model report shows
-    accuracy, F1, a confusion matrix and the words behind each category
   - *Forecast:* next month's spending with 80% and 95% prediction intervals, from whichever of
     trend, average or exponential smoothing wins a backtest, compared with a naive forecast
   - *Anomaly detection:* an IsolationForest flags unusually large expenses and says why
@@ -58,9 +58,14 @@ of realistic sample data, with no sign-up needed. You can also register your own
   year?") and Claude answers from your own expenses through read-only, per-user tools. It is
   off until an Anthropic API key is set on the server (see below)
 - **Bank sync:** connect a bank with Plaid (Sandbox by default) and pull in card and account
-  spending with one click; categories are predicted and nothing is added twice. Off until
+  spending with one click; nothing is added twice. Off until
   Plaid keys are set on the server (see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 223 pytest tests and
+- **Markets:** an indices strip, stock search with autocomplete, price charts (1D to 5Y), a
+  watchlist with sparklines that refreshes every minute while the tab is visible, and a
+  portfolio: record buys and sells, and see holdings, average cost, unrealised and realised
+  profit, today's change and allocation, totalled in your base currency. A Net worth card on
+  the Overview shows the investments' value. Live prices need a free Twelve Data key (see below)
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 250 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -87,8 +92,9 @@ flowchart LR
     gh -- "auto-deploy" --> render
 ```
 
-Inside the API, each router (`auth`, `expenses`, `categories`, `stats`, `budgets`, `insights`)
-calls functions in `crud.py`. Models live in `models.py`, request and response schemas in
+Inside the API, each router (`auth`, `expenses`, `categories`, `stats`, `budgets`, `insights`,
+`assistant`, `banking`, `market`) calls functions in `crud.py` or its feature module
+(`assistant.py`, `banking.py`, `market_data.py`, `portfolio.py`). Models live in `models.py`, request and response schemas in
 `schemas.py`, the models in `ml.py`, and statement parsing in `importer.py`.
 
 ## Tech stack
@@ -97,7 +103,7 @@ calls functions in `crud.py`. Models live in `models.py`, request and response s
 |---|---|
 | Frontend | React 19, React Router, Vite, Tailwind CSS 4, Recharts, Motion, canvas-confetti, oxlint |
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2, Pydantic v2, Alembic, PyJWT, pwdlib (Argon2), pypdf |
-| Data / ML | scikit-learn (TF-IDF, logistic regression, IsolationForest, KMeans), statsmodels (OLS, ETS), pandas, NumPy, joblib, Jupyter |
+| Data / ML | scikit-learn (IsolationForest, KMeans), statsmodels (OLS, ETS), pandas, NumPy, joblib, Jupyter |
 | Database | PostgreSQL (Neon in production, local Postgres or Docker in development) |
 | Testing | pytest with a separate test database, FastAPI `TestClient`, dependency overrides |
 | DevOps | Docker, Docker Compose, Render Blueprint (`render.yaml`), GitHub Actions |
@@ -223,7 +229,8 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `TOKEN_ENCRYPTION_KEY` | backend | Fernet key that encrypts stored bank tokens |
 | `PLAID_ENV`, `PLAID_COUNTRY_CODES` | backend | Optional: `sandbox` (default) or `production`; countries offered in Link (default `GB`) |
 | `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
-| `MODEL_DIR` | backend | Optional: folder for saved category models (default: the system temp folder) |
+| `TWELVE_DATA_API_KEY` | backend | Optional: live market data (quotes, charts, search). Without it, trades and holdings still work at your own trade prices |
+| `MARKET_QUOTE_TTL`, `MARKET_REQUESTS_PER_MINUTE`, `MARKET_REQUESTS_PER_DAY`, `MARKET_RESERVED_PER_MINUTE` | backend | Optional: seconds a quote stays fresh (300) and the provider's request limits (8, 800; 3 kept for clicks) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
 | `VITE_API_URL` | frontend | Base URL of the API, baked in at build time (default `http://localhost:8000`) |
 
@@ -251,7 +258,7 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | POST | `/expenses` | Create (`{amount, category, note?, expense_date?}`) |
 | PATCH | `/expenses/{id}` | Update any of those fields (`note: null` clears the note) |
 | DELETE | `/expenses/{id}` | Delete |
-| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving; `?currency=EUR` sets the file's currency if it isn't found in the file |
+| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving; `?currency=EUR` sets the file's currency if it isn't found in the file; form field `categories` (`{"row": "Category"}`) applies the categories chosen in the preview |
 | GET | `/stats/summary` | Total, count and average |
 | GET | `/stats/by-category` | Total, count and share per category |
 | GET | `/stats/monthly` | Total and count per month |
@@ -259,10 +266,8 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | PUT | `/budgets` | Create or update a budget (`{category, amount}`) |
 | DELETE | `/budgets/{id}` | Delete a budget |
 | GET | `/budgets/status` | Spending vs. each budget; `?month=YYYY-MM` (default: this month) |
-| GET | `/ml/categorise` | `?note=Tesco` → predicted category and confidence |
 | GET | `/ml/forecast` | Next month's predicted spending, 80% / 95% intervals and the backtest |
 | GET | `/ml/anomalies` | Unusually large expenses with reasons (`?limit=`, up to 100) |
-| GET | `/ml/model-report` | Cross-validated accuracy of the category model on your labels |
 | GET | `/ml/persona` | Your spending persona and how you compare with it |
 | GET | `/assistant/status` | Whether "Ask your data" is switched on (public) |
 | POST | `/assistant/ask` | `{question, history}` → `{answer, tools_used}`; rate-limited per user |
@@ -273,6 +278,16 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | DELETE | `/banking/connections/{id}` | Disconnect a bank (synced expenses are kept) |
 | GET | `/ml/savings` | Next month's savings plan |
 | GET | `/currencies` | Every supported currency with its decimal places |
+| GET | `/market/status` | Whether live market data is on, and the provider |
+| GET | `/market/indices` | FTSE 100, S&P 500, NASDAQ, Dow, NIFTY 50, SENSEX, Nikkei 225 and DAX, each through an ETF that tracks it |
+| GET | `/market/search` | `?q=apple` → matching stocks and ETFs |
+| GET | `/market/quote/{symbol}` | Price, change, day range, volume, currency, market open/closed, and when it was fetched |
+| GET | `/market/history/{symbol}` | `?range=1D\|1W\|1M\|6M\|1Y\|5Y` → closing prices |
+| GET, POST | `/market/watchlist` | Your watchlist with quotes; add `{symbol, name?}` |
+| DELETE | `/market/watchlist/{symbol}` | Remove from the watchlist |
+| GET, POST | `/market/trades` | Your trades; record `{symbol, side, quantity, price, fees, currency, trade_date}` |
+| DELETE | `/market/trades/{id}` | Delete a trade (refused if a later sale relies on it) |
+| GET | `/market/portfolio` | Holdings, value, profit/loss, today's change and allocation; totals in your base currency |
 | GET | `/currencies/rate` | Exchange rate on a day (`?source=EUR&target=GBP&on=2026-12-01`; target defaults to your base currency) |
 
 `/expenses`, `/expenses/export` and every `/stats/*` endpoint accept the same optional
@@ -285,13 +300,6 @@ The models live in [backend/app/analytics/](backend/app/analytics/) and are meas
 dataset (300 people, 116k expenses). The original plain-Python models in
 [backend/app/ml.py](backend/app/ml.py) remain as baselines and as fallbacks for small data.
 
-- **Auto-categorise** (`categoriser.py`): TF-IDF over words, word pairs and 3-5 character
-  pieces of words, then logistic regression. It learns from a built-in list of UK merchants and
-  from your own labelled expenses, which count six times as much, so your corrections win after
-  two or three examples. Each user's fitted model is saved with joblib and reused until their
-  labels change. `GET /ml/model-report` runs stratified 5-fold cross-validation on your labels
-  against the previous Naive Bayes model and a most-common-category baseline. On statement-style
-  synthetic notes: 98.8% accuracy and 0.83 macro-F1 (Naive Bayes 0.80, baseline 0.08).
 - **Forecast** (`forecasting.py`): candidates are an OLS trend over the last 6 full months, their
   average, and damped Holt exponential smoothing (statsmodels ETS, from 10 months). A
   rolling-origin backtest forecasts each recent month two steps ahead (next month is two steps
@@ -357,8 +365,8 @@ default) to read card and account transactions from UK banks.
    `bank_connections`. Access tokens never reach the browser.
 4. **Sync:** Plaid's cursor-based `/transactions/sync` returns only what is new since the
    last sync (the first one reaches back 90 days). Posted money going out becomes expenses;
-   money in and pending transactions are skipped. Categories are predicted by the same model
-   as statement imports, foreign currencies are converted, and the same results reveal plays.
+   money in and pending transactions are skipped. New expenses start as Uncategorised,
+   foreign currencies are converted, and the same results reveal plays.
    The cursor moves on only once the expenses are saved, and paging restarts if the bank's
    data changes midway, as Plaid asks.
 
@@ -379,6 +387,31 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```
 
 If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_CODES=US`.
+
+## How markets work
+
+- **One provider interface** ([market_data.py](backend/app/market_data.py)): quotes, price
+  history and symbol search. Twelve Data is the implementation; another provider only has to
+  offer the same three methods. The key stays on the server (`TWELVE_DATA_API_KEY`).
+- **Cache first:** every answer is stored in `market_cache` (quotes 5 minutes, charts 5 minutes
+  to a day depending on the range, searches a day). A per-minute and per-day request budget
+  matches the free plan (8 a minute, 800 a day); background loads leave 3 a minute free so a
+  chart someone clicks on still loads. If the provider is down or the budget is spent, older
+  cached data is served marked as delayed, with its "last updated" time.
+- **Indices through ETFs:** free plans don't include index data, so each index is shown
+  through a US-listed ETF that tracks it (SPY for the S&P 500, EWU for the UK, INDY for the
+  NIFTY 50, and so on); the ETF is named under each price. The free plan covers US stocks and
+  ETFs; London listings quoted in pence are converted to pounds.
+- **Portfolio maths** ([portfolio.py](backend/app/portfolio.py)): trades are replayed in date
+  order with the average-cost method. A buy adds its cost and fees; a sale books
+  `(price - average cost) x quantity - fees` as realised profit. A sale larger than the shares
+  held on that date, or deleting a buy a later sale relies on, is refused. Each holding stays in
+  its own currency; totals are converted to your base currency at today's rate. Without a key,
+  holdings are valued at the last trade price.
+- **Tested without the network:** [tests/test_market.py](backend/tests/test_market.py) uses a
+  fake provider and a mocked HTTP transport.
+
+Market data may be delayed and is for information only, not financial advice.
 
 ## How currencies work
 
@@ -460,10 +493,12 @@ in `cli/expenses.json`).
 ## Roadmap
 
 - [x] Deployment (Render + Neon), CI, README
-- [x] Radiant glassmorphism redesign with Recharts
+- [x] Radiant glassmorphism redesign with Recharts, later a warm charcoal/brown theme with a light mode
 - [x] Multi-currency support (every ISO 4217 currency, historical exchange rates)
 - [x] Game-style "results reveal" after importing a statement
-- [x] scikit-learn categoriser with a model report, statsmodels forecast with prediction
+- [x] statsmodels forecast with prediction
       intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
 - [x] "Ask your data" assistant using LLM tool calling
 - [x] Bank sync with Plaid (Sandbox)
+- [x] Markets: indices, search, charts, watchlist and portfolio (Twelve Data)
+- [x] Category prediction removed: you choose categories, in bulk when importing

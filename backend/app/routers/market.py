@@ -54,11 +54,12 @@ def quote(symbol: str, db: Session = Depends(get_db), _: User = Depends(get_curr
 def history(
     symbol: str,
     range_: schemas.MarketRange = Query("1M", alias="range"),
+    background: bool = Query(False, description="A sparkline: may wait while requests are scarce"),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
     try:
-        return market_data.history(db, symbol, range_)
+        return market_data.history(db, symbol, range_, background)
     except market_data.MarketError as error:
         raise _fail(error) from None
 

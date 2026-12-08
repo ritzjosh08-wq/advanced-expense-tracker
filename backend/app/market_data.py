@@ -45,6 +45,10 @@ INDICES = [
 
 # How long cached answers count as fresh, in seconds.
 QUOTE_TTL = int(os.getenv("MARKET_QUOTE_TTL") or 300)
+INDEX_TTL = 900  # the index strip is a glance; it needs 8 requests to refresh
+# Requests per minute that background loads (indices, watchlist, portfolio, sparklines)
+# leave free, so a chart or quote someone clicks on still loads.
+RESERVED = int(os.getenv("MARKET_RESERVED_PER_MINUTE") or 3)
 SEARCH_TTL = 24 * 3600
 HISTORY_TTL = {"1D": 300, "1W": 1800, "1M": 6 * 3600, "6M": 6 * 3600, "1Y": 12 * 3600, "5Y": 24 * 3600}
 
@@ -81,14 +85,21 @@ class MarketDataProvider(Protocol):
         """[{"symbol", "name", "exchange", "country", "currency", "type"}]."""
 
 
-def _dec(value) -> str | None:
+def _dec(value, divide: int = 1) -> str | None:
     """Provider numbers as exact decimal strings (None if missing)."""
     if value in (None, ""):
         return None
     try:
-        return str(Decimal(str(value)))
+        return str(Decimal(str(value)) / divide)
     except InvalidOperation:
         return None
+
+
+def _currency(code: str | None) -> tuple[str, int]:
+    """(ISO code, divisor): London prices come in pence ("GBp"), shown here in pounds."""
+    if code in ("GBp", "GBX"):
+        return "GBP", 100
+    return (code or "USD").upper(), 1
 
 
 class TwelveData:
@@ -122,18 +133,19 @@ class TwelveData:
         return item.get("status") == "error" or "code" in item and "close" not in item
 
     def _quote(self, item: dict) -> dict:
+        currency, d = _currency(item.get("currency"))
         return {
             "symbol": item.get("symbol"),
             "name": item.get("name"),
             "exchange": item.get("exchange"),
-            "currency": (item.get("currency") or "USD").upper(),
-            "price": _dec(item.get("close")),
-            "change": _dec(item.get("change")),
+            "currency": currency,
+            "price": _dec(item.get("close"), d),
+            "change": _dec(item.get("change"), d),
             "percent_change": _dec(item.get("percent_change")),
-            "open": _dec(item.get("open")),
-            "high": _dec(item.get("high")),
-            "low": _dec(item.get("low")),
-            "previous_close": _dec(item.get("previous_close")),
+            "open": _dec(item.get("open"), d),
+            "high": _dec(item.get("high"), d),
+            "low": _dec(item.get("low"), d),
+            "previous_close": _dec(item.get("previous_close"), d),
             "volume": _dec(item.get("volume")),
             "market_cap": None,  # not part of the quote endpoint
             "is_market_open": bool(item.get("is_market_open")),
@@ -163,7 +175,8 @@ class TwelveData:
                                           "outputsize": points, "order": "asc"})
         if self._error(data):
             raise SymbolNotFound(f"No price history for {symbol}.")
-        return [{"time": v["datetime"], "close": _dec(v["close"])}
+        _, d = _currency((data.get("meta") or {}).get("currency"))
+        return [{"time": v["datetime"], "close": _dec(v["close"], d)}
                 for v in data.get("values", []) if _dec(v.get("close"))]
 
     def search(self, query: str) -> list[dict]:
@@ -179,7 +192,7 @@ class TwelveData:
                 "name": item.get("instrument_name"),
                 "exchange": exchange,
                 "country": item.get("country"),
-                "currency": (item.get("currency") or "").upper() or None,
+                "currency": _currency(item["currency"])[0] if item.get("currency") else None,
                 "type": item.get("instrument_type"),
             })
         found.sort(key=lambda r: (r["country"] != "United States",))  # free plan: US first
@@ -212,14 +225,16 @@ class Budget:
         self._day: deque[float] = deque()
         self._lock = threading.Lock()
 
-    def take(self, wanted: int) -> int:
-        """Reserve up to `wanted` requests; returns how many were granted."""
+    def take(self, wanted: int, background: bool = False) -> int:
+        """Reserve up to `wanted` requests; returns how many were granted. Background
+        requests can't use the last RESERVED requests of the minute."""
+        minute_cap = self.per_minute - (min(RESERVED, self.per_minute - 1) if background else 0)
         now = time.monotonic()
         with self._lock:
             for calls, window in ((self._minute, 60), (self._day, 86400)):
                 while calls and now - calls[0] >= window:
                     calls.popleft()
-            granted = max(0, min(wanted, self.per_minute - len(self._minute), self.per_day - len(self._day)))
+            granted = max(0, min(wanted, minute_cap - len(self._minute), self.per_day - len(self._day)))
             for _ in range(granted):
                 self._minute.append(now)
                 self._day.append(now)
@@ -271,12 +286,13 @@ def check_symbol(symbol: str) -> str:
 # ---------- What the API uses ----------
 
 
-def _quotes(db: Session, symbols: list[str]) -> tuple[dict[str, dict], set[str]]:
+def _quotes(db: Session, symbols: list[str], background: bool = False,
+            ttl: int = QUOTE_TTL) -> tuple[dict[str, dict], set[str]]:
     """(quotes found, symbols the provider said don't exist)."""
     provider = _provider()
     entries = {s: _cached(db, f"quote:{s}") for s in symbols}
-    wanted = [s for s, e in entries.items() if not _fresh(e, QUOTE_TTL)]
-    granted = budget.take(len(wanted)) if wanted else 0
+    wanted = [s for s, e in entries.items() if not _fresh(e, ttl)]
+    granted = budget.take(len(wanted), background) if wanted else 0
     unknown: set[str] = set()
     if granted:
         try:
@@ -289,16 +305,16 @@ def _quotes(db: Session, symbols: list[str]) -> tuple[dict[str, dict], set[str]]
             elif entries[symbol] is None:
                 unknown.add(symbol)
     result = {
-        symbol: {**entry.payload, "updated_at": entry.fetched_at, "stale": not _fresh(entry, QUOTE_TTL)}
+        symbol: {**entry.payload, "updated_at": entry.fetched_at, "stale": not _fresh(entry, ttl)}
         for symbol, entry in entries.items()
         if entry is not None
     }
     return result, unknown
 
 
-def quotes(db: Session, symbols: list[str]) -> dict[str, dict]:
+def quotes(db: Session, symbols: list[str], background: bool = True) -> dict[str, dict]:
     """{symbol: quote + updated_at + stale}; symbols with no data at all are left out."""
-    return _quotes(db, symbols)[0]
+    return _quotes(db, symbols, background)[0]
 
 
 def quote(db: Session, symbol: str) -> dict:
@@ -311,14 +327,14 @@ def quote(db: Session, symbol: str) -> dict:
     raise MarketError("Market data is unavailable right now. Try again shortly.")
 
 
-def history(db: Session, symbol: str, range_: str) -> dict:
+def history(db: Session, symbol: str, range_: str, background: bool = False) -> dict:
     symbol = check_symbol(symbol)
     if range_ not in RANGES:
         raise MarketError(f"range must be one of {', '.join(RANGES)}.")
     provider = _provider()
     key = f"history:{symbol}:{range_}"
     entry = _cached(db, key)
-    if not _fresh(entry, HISTORY_TTL[range_]) and budget.take(1):
+    if not _fresh(entry, HISTORY_TTL[range_]) and budget.take(1, background):
         try:
             entry = _save(db, key, provider.history(symbol, range_))
         except ProviderError:
@@ -344,6 +360,6 @@ def search(db: Session, query: str) -> list[dict]:
 
 
 def indices(db: Session) -> list[dict]:
-    found = quotes(db, [etf for _, etf, _ in INDICES])
+    found = _quotes(db, [etf for _, etf, _ in INDICES], background=True, ttl=INDEX_TTL)[0]
     return [{"name": name, "symbol": etf, "tracks": tracks, "quote": found.get(etf)}
             for name, etf, tracks in INDICES]

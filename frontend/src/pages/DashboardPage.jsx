@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -16,6 +16,7 @@ import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { AnomaliesCard, ForecastCard, PersonaCard } from '../components/InsightCards'
 import Modal from '../components/Modal'
+import NetWorthCard from '../components/NetWorthCard'
 import {
   AnomaliesDetail,
   CategoryDetail,
@@ -30,11 +31,15 @@ import SummaryCards from '../components/SummaryCards'
 import { buildCategoryColors } from '../utils/colors'
 import { currentMonth } from '../utils/format'
 
+// Charts and polling for Markets load only when the tab is opened.
+const MarketsPanel = lazy(() => import('../components/markets/MarketsPanel'))
+
 const EMPTY_FILTERS = { category: '', start_date: '', end_date: '' }
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'expenses', label: 'Expenses' },
   { id: 'budgets', label: 'Budgets' },
+  { id: 'markets', label: 'Markets' },
   { id: 'import', label: 'Import' },
   { id: 'ask', label: 'Ask' },
 ]
@@ -159,6 +164,20 @@ export default function DashboardPage() {
       cancelled = true
     }
   }, [token, reloadKey])
+
+  // Investments for the Net worth card; reloaded when trades change on the Markets tab.
+  const [portfolio, setPortfolio] = useState(null)
+  const [portfolioKey, setPortfolioKey] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    api
+      .portfolio(token)
+      .then((p) => !cancelled && setPortfolio(p))
+      .catch(() => !cancelled && setPortfolio(null))
+    return () => {
+      cancelled = true
+    }
+  }, [token, reloadKey, portfolioKey])
 
   // Whether "Ask your data" is switched on (it needs an API key on the server).
   const [assistantStatus, setAssistantStatus] = useState(null)
@@ -361,6 +380,7 @@ export default function DashboardPage() {
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
               <AnomaliesCard anomalies={data.anomalies} onExpand={() => setDetail('anomalies')} />
               <PersonaCard persona={learned.persona} onExpand={() => setDetail('persona')} />
+              <NetWorthCard portfolio={portfolio} onOpen={() => showTab('markets')} />
             </div>
           </div>
         )}
@@ -416,6 +436,12 @@ export default function DashboardPage() {
             onSave={handleSaveBudget}
             onDelete={handleDeleteBudget}
           />
+        )}
+
+        {tab === 'markets' && (
+          <Suspense fallback={<p className="py-8 text-center text-sm text-fg-subtle">Loading…</p>}>
+            <MarketsPanel token={token} onPortfolioChange={() => setPortfolioKey((k) => k + 1)} />
+          </Suspense>
         )}
 
         {tab === 'import' && (

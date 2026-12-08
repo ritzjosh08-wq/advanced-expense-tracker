@@ -157,6 +157,21 @@ def test_budget_counts_per_minute_and_day():
     assert budget.take(1) == 0
 
 
+def test_background_loads_leave_requests_for_clicks():
+    budget = market_data.Budget(per_minute=8, per_day=800)
+    assert budget.take(8, background=True) == 8 - market_data.RESERVED
+    assert budget.take(1, background=True) == 0
+    assert budget.take(5) == market_data.RESERVED
+
+
+def test_watchlist_cannot_starve_a_chart(client, provider, monkeypatch):
+    monkeypatch.setattr(market_data, "budget", market_data.Budget(per_minute=4, per_day=100))
+    for symbol in ("AAPL", "MSFT", "VOD:LSE"):
+        client.post("/market/watchlist", json={"symbol": symbol})
+    client.get("/market/watchlist")  # background: uses at most 4 - RESERVED
+    assert client.get("/market/history/AAPL", params={"range": "1Y"}).status_code == 200
+
+
 def test_indices_use_etf_proxies(client, provider):
     body = client.get("/market/indices").json()
     assert [i["name"] for i in body] == [name for name, _, _ in market_data.INDICES]
@@ -348,3 +363,13 @@ def test_twelve_data_history(monkeypatch):
 
     points = twelve_data(monkeypatch, handler).history("AAPL", "5Y")
     assert points == [{"time": "2026-11-30", "close": "10.5"}, {"time": "2026-12-07", "close": "11"}]
+
+
+def test_twelve_data_pence_become_pounds(monkeypatch):
+    def handler(request):
+        return httpx.Response(200, json={"symbol": "VOD", "currency": "GBp", "close": "7050", "change": "-25",
+                                         "percent_change": "-0.35", "is_market_open": True})
+
+    found = twelve_data(monkeypatch, handler).quotes(["VOD:LSE"])["VOD:LSE"]
+    assert (found["currency"], Decimal(found["price"]), Decimal(found["change"])) == ("GBP", Decimal("70.5"), Decimal("-0.25"))
+    assert found["percent_change"] == "-0.35"

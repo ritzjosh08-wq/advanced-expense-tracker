@@ -8,14 +8,14 @@ import ChartCard, { EmptyChart } from './ChartCard'
 const GAP_COLOR = 'var(--surface)' // 2px surface-coloured gap between slices
 
 // The donut itself. `active` / `onActive` link it to a legend or table.
-export function Donut({ slices, active, onActive, className = 'w-44' }) {
+export function Donut({ slices, active, onActive, className = 'w-44', label = 'Pie chart of spending by category', total: knownTotal }) {
   const id = useId().replace(/:/g, '')
   const reducedMotion = useReducedMotion()
-  const total = slices.reduce((sum, s) => sum + s.total, 0)
+  const total = knownTotal ?? slices.reduce((sum, s) => sum + s.total, 0)
   const focused = active === null ? null : slices[active]
 
   return (
-    <div className={`relative aspect-square shrink-0 ${className}`} role="img" aria-label="Pie chart of spending by category">
+    <div className={`relative aspect-square shrink-0 ${className}`} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <defs>

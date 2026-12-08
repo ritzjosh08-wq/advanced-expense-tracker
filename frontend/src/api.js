@@ -149,6 +149,25 @@ export const api = {
   bankDisconnect: (token, id) =>
     request(`/banking/connections/${id}`, { method: 'DELETE', token }),
 
+  // Markets
+  marketStatus: (token) => request('/market/status', { token }),
+  marketIndices: (token) => request('/market/indices', { token }),
+  marketSearch: (token, q) => request(withQuery('/market/search', { q }), { token }),
+  marketQuote: (token, symbol) => request(`/market/quote/${encodeURIComponent(symbol)}`, { token }),
+  marketHistory: (token, symbol, range, background = false) =>
+    request(withQuery(`/market/history/${encodeURIComponent(symbol)}`, { range, background: background || '' }), {
+      token,
+    }),
+  watchlist: (token) => request('/market/watchlist', { token }),
+  watch: (token, symbol, name) =>
+    request('/market/watchlist', { method: 'POST', token, body: { symbol, name } }),
+  unwatch: (token, symbol) =>
+    request(`/market/watchlist/${encodeURIComponent(symbol)}`, { method: 'DELETE', token }),
+  trades: (token) => request('/market/trades', { token }),
+  addTrade: (token, trade) => request('/market/trades', { method: 'POST', token, body: trade }),
+  deleteTrade: (token, id) => request(`/market/trades/${id}`, { method: 'DELETE', token }),
+  portfolio: (token) => request('/market/portfolio', { token }),
+
   // Downloads the filtered expenses as a CSV file via a temporary object URL.
   exportCsv: async (token, filters) => {
     const response = await fetch(`${API_URL}${withQuery('/expenses/export', filters)}`, {
