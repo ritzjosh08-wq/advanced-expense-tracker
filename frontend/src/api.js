@@ -66,6 +66,10 @@ export const api = {
       form: true,
     }),
 
+  getDemoStatus: () => request('/auth/demo'),
+
+  demoLogin: () => request('/auth/demo', { method: 'POST' }),
+
   getMe: (token) => request('/auth/me', { token }),
 
   updateMe: (token, changes) => request('/auth/me', { method: 'PATCH', body: changes, token }),

@@ -34,6 +34,21 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     return schemas.Token(access_token=create_access_token(user.id))
 
 
+@router.get("/demo", response_model=schemas.DemoStatus)
+def demo_status(db: Session = Depends(get_db)):
+    """Whether the one-click demo login is available."""
+    return schemas.DemoStatus(enabled=crud.get_demo_user(db) is not None)
+
+
+@router.post("/demo", response_model=schemas.Token)
+def demo_login(db: Session = Depends(get_db)):
+    """Log in to the shared demo account without a password (only when DEMO_EMAIL is set)."""
+    user = crud.get_demo_user(db)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The demo is not available")
+    return schemas.Token(access_token=create_access_token(user.id))
+
+
 @router.get("/me", response_model=schemas.UserOut)
 def me(current_user: User = Depends(get_current_user)):
     return current_user

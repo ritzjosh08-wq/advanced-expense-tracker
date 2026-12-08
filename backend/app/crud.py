@@ -1,5 +1,6 @@
 import csv
 import io
+import os
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -17,6 +18,14 @@ from app.security import hash_password, hash_reset_token, new_reset_token, verif
 
 def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email.lower()))
+
+
+def get_demo_user(db: Session) -> User | None:
+    """The shared demo account named by DEMO_EMAIL, or None when the demo is off."""
+    demo_email = os.getenv("DEMO_EMAIL", "").strip()
+    if not demo_email:
+        return None
+    return get_user_by_email(db, demo_email)
 
 
 def create_user(db: Session, data: schemas.UserCreate) -> User:

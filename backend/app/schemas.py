@@ -108,6 +108,10 @@ class Token(BaseModel):
     token_type: str = "bearer"
 
 
+class DemoStatus(BaseModel):
+    enabled: bool
+
+
 # ---------- Budgets ----------
 
 

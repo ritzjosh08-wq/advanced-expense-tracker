@@ -22,6 +22,8 @@ services:
         value: https://ritvik-expense-web.onrender.com
       - key: FRONTEND_URL
         value: https://ritvik-expense-web.onrender.com
+      - key: DEMO_EMAIL # shared demo account behind the "Explore the live demo" button
+        value: demo.recruiter@example.com
 
   # ---------- React frontend ----------
   - type: web

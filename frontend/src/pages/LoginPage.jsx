@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { api } from '../api'
 import { useAuth } from '../auth'
 import AuthLayout from '../components/AuthLayout'
 import { FormError, PasswordField, SubmitButton, TextField } from '../components/FormFields'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, loginDemo } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const notice = location.state?.notice
@@ -14,6 +15,36 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(false)
+  const [demoBusy, setDemoBusy] = useState(false)
+
+  // Ask the API whether the demo account exists. This also wakes a sleeping
+  // free-tier server while the visitor is still reading the page.
+  useEffect(() => {
+    let cancelled = false
+    api
+      .getDemoStatus()
+      .then((status) => {
+        if (!cancelled) setDemoEnabled(status.enabled)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function handleDemo() {
+    setError('')
+    setDemoBusy(true)
+    try {
+      await loginDemo()
+      navigate('/')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -79,6 +110,27 @@ export default function LoginPage() {
         <SubmitButton busy={busy} busyLabel="Logging in…">
           Log in
         </SubmitButton>
+
+        {demoEnabled && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center gap-3 text-xs text-fg-subtle">
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <button
+              type="button"
+              onClick={handleDemo}
+              disabled={demoBusy}
+              className="w-full rounded-lg border border-accent/50 px-4 py-2.5 font-medium text-accent hover:bg-accent/10 disabled:opacity-60"
+            >
+              {demoBusy ? 'Opening the demo…' : 'Explore the live demo'}
+            </button>
+            <p className="text-center text-xs text-fg-subtle">
+              No sign-up needed: a shared account with sample data.
+            </p>
+          </div>
+        )}
       </form>
     </AuthLayout>
   )

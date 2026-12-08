@@ -1,70 +1,113 @@
 # Advanced Expense Tracker
 
 [![CI](https://github.com/ritzjosh08-wq/advanced-expense-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/ritzjosh08-wq/advanced-expense-tracker/actions/workflows/ci.yml)
+![Python 3.15](https://img.shields.io/badge/python-3.15-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
-A full-stack expense tracker: a **FastAPI + PostgreSQL** REST API with JWT auth, a
-**React + Vite + Tailwind** dashboard, and the original command-line version.
+A full-stack personal-finance app for students and employees: import a bank statement, see
+where the money went, set budgets, and get a **forecast of next month's spending**, **unusual
+expenses** and a **savings plan** worked out from your own data.
+
+### 🔗 [Live demo → ritvik-expense-web.onrender.com](https://ritvik-expense-web.onrender.com)
+
+Click **Explore the live demo** on the login page. It opens a shared account with eight months
+of realistic sample data, with no sign-up needed. You can also register your own account.
+
+> **First load can take up to a minute.** The API runs on Render's free tier, which sleeps after
+> 15 minutes without traffic; the login page wakes it up in the background. After that, it's fast.
+
+| | |
+|---|---|
+| ![Login page](docs/screenshots/login.jpg) | ![Overview](docs/screenshots/overview.jpg) |
+| ![Charts](docs/screenshots/charts.jpg) | ![Spending by category, detail view](docs/screenshots/category-detail.jpg) |
+| ![Next month forecast](docs/screenshots/forecast-detail.jpg) | ![Savings plan](docs/screenshots/savings-detail.jpg) |
 
 ## Features
 
-- Register with title, first and last name, employee/student and email; log in with email and
-  password (Argon2 hashing, JWT bearer tokens)
-- **Forgot password:** emails a single-use reset link (valid 30 minutes) to the registered
-  address; resetting logs out every other session
-- Every user sees only their own data
-- Add, edit and delete expenses; categories are created on the fly
-- Filter by category and date range; summary cards follow the filters
-- **Overview:** click any card (spending by category, monthly spending, next month forecast,
-  unusual expenses, savings plan) to open an enlarged, detailed view with tables and explanations
-- **Charts:** pie chart by category and a monthly line chart, with hover details
+- **Accounts:** register with title, name and employee/student; Argon2-hashed passwords and JWT
+  login; every user sees only their own data
+- **Forgot password:** emails a single-use reset link (valid 30 minutes); resetting signs out
+  every other session
+- **Expenses:** add, edit, delete and filter by category and date range; export to CSV
+- **Statement import:** PDF bank statements, CSV, and Quicken / Microsoft Money exports
+  (QIF, `.mif`, OFX/QFX), with a preview, automatic categories, and duplicates and income skipped
+- **Overview dashboard:** summary cards, a category pie chart and a monthly line chart; click
+  any card for an enlarged detail view with tables and explanations
 - **Budgets:** a monthly limit per category, with "close to limit" (80%) and "over budget" alerts
-- **Import:** bank statements as **PDF** or **CSV**, and **Quicken / Microsoft Money** exports
-  (QIF, including `.mif` files) or OFX/QFX; preview, then import. Income and rows you already have
-  are skipped
-- **ML auto-categorise:** predicts the category from the note ("Tesco" → Food) while you type
-  and during import, and learns from your own expenses
-- **ML forecast + anomalies:** predicts next month's spending and flags unusually large expenses
-- **Savings plan:** enter your monthly income and see how much you can save next month, plus
-  category-by-category cut-backs (rent and bills are never suggested)
-- Dark, high-contrast theme designed for long sessions
-- Export the (filtered) expenses as CSV
-- **Alembic** migrations and a **Docker Compose** setup that runs everything with one command
-- 120 API and unit tests with pytest
+- **Data science:**
+  - *Auto-categorise:* predicts the category from the note while you type and during import
+  - *Forecast:* next month's spending from a least-squares trend over recent months
+  - *Anomaly detection:* flags expenses far above your usual spending in that category
+  - *Savings plan:* income minus forecast, plus category-by-category cut-backs
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 124 pytest tests and
+  GitHub Actions CI
 
-## Project layout
+## Architecture
 
+```mermaid
+flowchart LR
+    user(["👤 Browser"])
+
+    subgraph render["Render (free tier)"]
+        web["<b>Static site</b><br/>React 19 · Vite · Tailwind 4"]
+        api["<b>Web service (Docker)</b><br/>FastAPI · SQLAlchemy 2 · Pydantic v2<br/>runs alembic upgrade head on start"]
+    end
+
+    db[("<b>Neon</b><br/>PostgreSQL")]
+    smtp["SMTP server<br/>(password-reset email)"]
+    gh["GitHub<br/>main branch"]
+    ci["GitHub Actions<br/>pytest · alembic check · lint · build"]
+
+    user -- "HTTPS" --> web
+    user -- "REST + JWT" --> api
+    api -- "psycopg 3 · SSL" --> db
+    api -. "optional" .-> smtp
+    gh -- "push" --> ci
+    gh -- "auto-deploy" --> render
 ```
-backend/            FastAPI app (app/), Alembic migrations (alembic/) and pytest suite (tests/)
-frontend/           React single-page app
-samples/            Example statements (CSV, PDF, QIF) for trying the import
-database/           Legacy schema.sql / seed.sql (superseded by Alembic)
-cli/                Original JSON-file command-line tracker
-docker-compose.yml  Database + API + frontend in one command
-```
 
-## Quick start with Docker
+Inside the API, each router (`auth`, `expenses`, `categories`, `stats`, `budgets`, `insights`)
+calls functions in `crud.py`. Models live in `models.py`, request and response schemas in
+`schemas.py`, the models in `ml.py`, and statement parsing in `importer.py`.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Frontend | React 19, React Router, Vite, Tailwind CSS 4, hand-built SVG charts, oxlint |
+| Backend | Python 3.15, FastAPI, SQLAlchemy 2, Pydantic v2, Alembic, PyJWT, pwdlib (Argon2), pypdf |
+| Data / ML | Naive Bayes text classifier, least-squares forecasting, robust z-scores (median / MAD), all in plain Python |
+| Database | PostgreSQL (Neon in production, local Postgres or Docker in development) |
+| Testing | pytest with a separate test database, FastAPI `TestClient`, dependency overrides |
+| DevOps | Docker, Docker Compose, Render Blueprint (`render.yaml`), GitHub Actions |
+
+## Run it locally
+
+### Option A: Docker (one command)
 
 ```bash
 docker compose up --build
 ```
 
-Open http://localhost:3000 (API docs at http://localhost:8000/docs). The database lives in
-the `db-data` volume, and migrations run automatically when the API starts. For anything
-beyond local use, set `SECRET_KEY` and `POSTGRES_PASSWORD` in a `.env` file next to
+Open http://localhost:3000 (API docs at http://localhost:8000/docs). The database lives in the
+`db-data` volume, and migrations run automatically when the API starts. For anything beyond
+local use, set `SECRET_KEY` and `POSTGRES_PASSWORD` in a `.env` file next to
 `docker-compose.yml`.
 
-## Running without Docker
+### Option B: Manual setup
 
-### 1. Database
+Requires Python 3.15, Node 24 and PostgreSQL 14+.
 
-Requires PostgreSQL 14+.
+**1. Databases**
 
 ```bash
 createdb expense_tracker
 createdb expense_tracker_test
 ```
 
-### 2. Backend
+**2. Backend** (http://localhost:8000, interactive docs at `/docs`)
 
 ```bash
 cd backend
@@ -76,7 +119,28 @@ alembic upgrade head   # create / update the tables
 fastapi dev app/main.py
 ```
 
-**Upgrading a database created from `database/schema.sql`:** it already has the first
+**3. Frontend** (http://localhost:5173)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Set `VITE_API_URL` (see `frontend/.env.example`) if the API isn't on `http://localhost:8000`.
+
+**4. Optional: sample data.** Fill a demo account with eight months of expenses, budgets and an
+income through the API:
+
+```bash
+cd backend
+DEMO_PASSWORD='choose-a-long-password' python scripts/seed_demo.py http://localhost:8000
+```
+
+Add `DEMO_EMAIL=demo.recruiter@example.com` to `backend/.env` to get the one-click demo
+button on the login page.
+
+**Upgrading a database created from the old `database/schema.sql`:** it already has the first
 migration's tables, so mark it once and then upgrade:
 
 ```bash
@@ -87,56 +151,68 @@ alembic upgrade head
 After changing `app/models.py`, create a migration with
 `alembic revision --autogenerate -m "describe the change"`.
 
-The API runs on http://localhost:8000, with interactive docs at http://localhost:8000/docs.
-
-Run the tests (they use `TEST_DATABASE_URL` and drop/recreate its tables):
+## Tests and CI
 
 ```bash
 cd backend
 pytest
 ```
 
-### 3. Frontend
+The tests use `TEST_DATABASE_URL` and drop and recreate its tables. In `frontend/`,
+`npm run lint` and `npm run build` check and bundle the app.
+
+[GitHub Actions](.github/workflows/ci.yml) runs on every push and pull request:
+
+- **Backend:** starts a Postgres 17 service container, applies every migration to an empty
+  database, runs `alembic check` (fails if `models.py` and the migrations disagree), then pytest
+- **Frontend:** `npm ci`, oxlint (warnings fail the build) and the production build
+
+## Deployment
+
+The app is deployed from [`render.yaml`](render.yaml), a Render Blueprint, with a free
+[Neon](https://neon.tech) Postgres database:
+
+1. Create a Neon project and copy its direct (non-pooled) connection string.
+2. In Render: **New → Blueprint**, pick this repo, paste the connection string as
+   `DATABASE_URL`, and apply. `SECRET_KEY` is generated by Render.
+3. Every push to `main` redeploys both services; the API migrates the database on start.
+
+**Demo account:** with `DEMO_EMAIL` set on the API (it's in `render.yaml`), create or reset the
+demo data by running the seed script against the live API. The password only matters to the
+script, because visitors use the demo button:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+cd backend
+DEMO_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" \
+  python scripts/seed_demo.py https://ritvik-expense-api.onrender.com
 ```
-
-Open http://localhost:5173. Set `VITE_API_URL` (see `frontend/.env.example`) if the API
-is not on `http://localhost:8000`. `npm run lint` and `npm run build` check and bundle the app.
-
-### CLI (optional)
-
-```bash
-python3 cli/main.py
-```
-
-Stores expenses in `cli/expenses.json`; it is independent of the API.
 
 ## Environment variables
 
 | Variable | Where | Purpose |
 |---|---|---|
-| `DATABASE_URL` | backend | SQLAlchemy URL of the main database |
+| `DATABASE_URL` | backend | Database URL; `postgresql://…` from Neon/Render is accepted |
 | `TEST_DATABASE_URL` | backend | Separate database for pytest (name must contain `test`) |
 | `SECRET_KEY` | backend | Secret used to sign JWTs |
 | `CORS_ORIGINS` | backend | Comma-separated allowed frontend origins (default `http://localhost:5173`) |
 | `FRONTEND_URL` | backend | Address used in emailed links (default `http://localhost:5173`) |
+| `DEMO_EMAIL` | backend | Optional: email of the shared demo account; enables the one-click demo login |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
-| `VITE_API_URL` | frontend | Base URL of the API (default `http://localhost:8000`) |
+| `VITE_API_URL` | frontend | Base URL of the API, baked in at build time (default `http://localhost:8000`) |
 
 ## API
 
-All endpoints except `/`, `/auth/register`, `/auth/login` and `/categories` need an
-`Authorization: Bearer <token>` header.
+All endpoints except `/`, `/auth/register`, `/auth/login`, `/auth/demo`, the password-reset
+endpoints and `/categories` need an `Authorization: Bearer <token>` header. Full interactive
+docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/` | Health check |
+| GET, HEAD | `/` | Health check |
 | POST | `/auth/register` | Create an account (`{title, first_name, last_name, occupation, email, password}`) |
 | POST | `/auth/login` | Form fields `username`, `password` → `{access_token}` |
+| GET | `/auth/demo` | `{enabled}`: whether the demo login is available |
+| POST | `/auth/demo` | Log in to the demo account → `{access_token}` (404 when disabled) |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/me` | Update your profile (`{monthly_income}`) |
 | POST | `/auth/forgot-password` | `{email}` → emails a reset link if the account exists |
@@ -148,10 +224,10 @@ All endpoints except `/`, `/auth/register`, `/auth/login` and `/categories` need
 | POST | `/expenses` | Create (`{amount, category, note?, expense_date?}`) |
 | PATCH | `/expenses/{id}` | Update any of those fields (`note: null` clears the note) |
 | DELETE | `/expenses/{id}` | Delete |
+| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving |
 | GET | `/stats/summary` | Total, count and average |
 | GET | `/stats/by-category` | Total, count and share per category |
 | GET | `/stats/monthly` | Total and count per month |
-| POST | `/expenses/import` | Upload a statement (`file`: CSV, PDF, QIF/MIF, OFX/QFX); `?dry_run=true` previews without saving |
 | GET | `/budgets` | Your budgets |
 | PUT | `/budgets` | Create or update a budget (`{category, amount}`) |
 | DELETE | `/budgets/{id}` | Delete a budget |
@@ -164,27 +240,9 @@ All endpoints except `/`, `/auth/register`, `/auth/login` and `/categories` need
 `/expenses`, `/expenses/export` and every `/stats/*` endpoint accept the same optional
 query filters: `category`, `start_date`, `end_date` (ISO dates, inclusive).
 
-## Password-reset emails
+## How the data science works
 
-Without `SMTP_HOST`, nothing is sent: the email, including its link, is printed in the API's
-terminal, which is handy for development. To send real email, add your provider's SMTP
-settings to `backend/.env`. For Gmail, for example:
-
-```
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USERNAME=you@gmail.com
-SMTP_PASSWORD=your-16-character-app-password
-SMTP_FROM=Expense Tracker <you@gmail.com>
-```
-
-Gmail needs an [app password](https://myaccount.google.com/apppasswords) (with 2-step
-verification on), not your normal password. Set `FRONTEND_URL` to wherever the website is
-served so the link opens the right page.
-
-## How the ML works
-
-All three models are plain Python in [backend/app/ml.py](backend/app/ml.py), with no heavy
+All models are plain Python in [backend/app/ml.py](backend/app/ml.py), with no heavy
 dependencies, and they retrain on each request (fast at personal-finance data sizes).
 
 - **Auto-categorise:** a multinomial Naive Bayes classifier over the words in the note.
@@ -196,8 +254,7 @@ dependencies, and they retrain on each request (fast at personal-finance data si
   The current month is left out because it is still in progress.
 - **Anomalies:** for each category with at least 5 expenses, an expense is flagged when its
   modified z-score (based on the median and the median absolute deviation, which outliers
-  cannot skew) is at least 3.5 *and* it is at least 1.5× the typical amount.
-
+  can't skew) is at least 3.5 *and* it is at least 1.5× the typical amount.
 - **Savings plan:** income minus next month's forecast is what you can save at your usual
   pace. Cut-backs compare each category's last two full months with its median month: if you
   have been spending more than usual, getting back to usual is the saving; otherwise flexible
@@ -213,10 +270,55 @@ dependencies, and they retrain on each request (fast at personal-finance data si
 
 Try them with the files in [samples/](samples/).
 
-### CSV columns
+**CSV columns:** the importer recognises common bank-export column names, such as `Date` /
+`Transaction Date`, `Amount` or `Debit`/`Money Out` + `Credit`/`Money In`, `Description` /
+`Memo` / `Payee`, and an optional `Category`. Dates like `2026-12-01`, `01/12/2026` (day first)
+and `1 Dec 2026` are understood. With a single signed amount column, negative amounts are
+expenses and positive ones (income) are skipped.
 
-The importer recognises common bank-export column names, such as `Date` / `Transaction Date`,
-`Amount` or `Debit`/`Money Out` + `Credit`/`Money In`, `Description` / `Memo` / `Payee`, and an
-optional `Category`. Dates like `2026-12-01`, `01/12/2026` (day first) and `1 Dec 2026` are
-understood. With a single signed amount column, negative amounts are expenses and positive
-ones (income) are skipped. Try it with [samples/bank-statement-example.csv](samples/bank-statement-example.csv).
+## Password-reset emails
+
+Without `SMTP_HOST`, nothing is sent: the email, including its link, is printed in the API's
+log, which is handy for development. To send real email, add your provider's SMTP settings to
+`backend/.env` (or the API's environment on Render). For Gmail, for example:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=you@gmail.com
+SMTP_PASSWORD=your-16-character-app-password
+SMTP_FROM=Expense Tracker <you@gmail.com>
+```
+
+Gmail needs an [app password](https://myaccount.google.com/apppasswords) (with 2-step
+verification on), not your normal password. Set `FRONTEND_URL` to wherever the website is
+served so the link opens the right page.
+
+## Project layout
+
+```
+backend/              FastAPI app (app/), Alembic migrations (alembic/), tests (tests/),
+                      demo data script (scripts/seed_demo.py)
+frontend/             React single-page app
+samples/              Example statements (CSV, PDF, QIF) for trying the import
+docs/screenshots/     Images used in this README
+.github/workflows/    CI pipeline
+render.yaml           Render Blueprint (API + static site)
+docker-compose.yml    Database + API + frontend in one command
+database/             Legacy schema.sql / seed.sql (superseded by Alembic)
+cli/                  The original JSON-file command-line version
+```
+
+The original command-line tracker still works on its own: `python3 cli/main.py` (stores data
+in `cli/expenses.json`).
+
+## Roadmap
+
+- [x] Deployment (Render + Neon), CI, README
+- [ ] Radiant glassmorphism redesign with Recharts
+- [ ] Multi-currency support (every ISO 4217 currency, historical exchange rates)
+- [ ] Game-style "results reveal" after importing a statement
+- [ ] scikit-learn categoriser with a model report, statsmodels forecast with confidence
+      intervals, IsolationForest anomalies, KMeans spending personas, analysis notebook
+- [ ] "Ask your data" assistant using LLM tool calling
+- [ ] UK Open Banking sync (TrueLayer sandbox)

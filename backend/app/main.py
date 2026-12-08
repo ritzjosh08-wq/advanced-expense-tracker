@@ -34,6 +34,7 @@ app.include_router(budgets.router)
 app.include_router(insights.router)
 
 
-@app.get("/", tags=["Health"])
+# HEAD too: uptime monitors and Render's probe often send HEAD instead of GET.
+@app.api_route("/", methods=["GET", "HEAD"], tags=["Health"])
 def health_check():
     return {"status": "ok"}
