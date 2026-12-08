@@ -22,7 +22,7 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
     let cancelled = false
     onStatus()
       .then((data) => !cancelled && setStatus(data))
-      .catch(() => !cancelled && setStatus({ enabled: false, sandbox: true, connections: [] }))
+      .catch(() => !cancelled && setStatus({ unreachable: true, enabled: false, connections: [] }))
     return () => {
       cancelled = true
     }
@@ -92,7 +92,12 @@ export default function BankPanel({ colors = {}, onStatus, onConnect, onLinked, 
         </p>
       </div>
 
-      {!status.enabled ? (
+      {status.unreachable ? (
+        <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
+          Bank connections couldn’t be checked just now (the server may be starting up). Reload
+          the page in a moment.
+        </p>
+      ) : !status.enabled ? (
         <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-fg-muted">
           Bank connections aren’t switched on for this site yet. Statement upload below works as
           usual.
