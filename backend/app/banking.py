@@ -72,10 +72,14 @@ def http_client() -> httpx.Client:
 
 
 def _fernet() -> Fernet:
+    key = os.getenv("TOKEN_ENCRYPTION_KEY", "").strip()
     try:
-        return Fernet(os.environ["TOKEN_ENCRYPTION_KEY"])
-    except (KeyError, ValueError):
-        raise BankingError("Bank connections are not set up on this site.") from None
+        return Fernet(key)
+    except ValueError:
+        raise BankingError(
+            "This site's TOKEN_ENCRYPTION_KEY isn't a valid key: it must be the 44-character "
+            "text printed by Fernet.generate_key() (see the README)."
+        ) from None
 
 
 def encrypt(value: str) -> str:

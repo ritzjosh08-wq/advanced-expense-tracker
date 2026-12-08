@@ -60,7 +60,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
 - **Bank sync:** connect a bank with Plaid (Sandbox by default) and pull in card and account
   spending with one click; categories are predicted and nothing is added twice. Off until
   Plaid keys are set on the server (see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 222 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 223 pytest tests and
   GitHub Actions CI
 
 ## Architecture

@@ -240,6 +240,15 @@ def test_disconnect_only_your_own(anon_client, register_and_login, plaid):
     assert len(anon_client.get("/expenses").json()) == 3  # synced expenses are kept
 
 
+def test_a_malformed_encryption_key_is_explained(client, plaid, monkeypatch):
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "my-secret-key")
+
+    response = client.post("/banking/link", json={"public_token": "public-sandbox-good"})
+
+    assert response.status_code == 400
+    assert "TOKEN_ENCRYPTION_KEY" in response.json()["detail"]
+
+
 def test_spending_rows_validate_amounts():
     rows = banking.spending_rows([
         _txn("a", 1200, "Ramen", currency="JPY"),
