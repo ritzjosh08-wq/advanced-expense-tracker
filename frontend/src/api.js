@@ -95,9 +95,13 @@ export const api = {
   getMonthly: (token, filters) => request(withQuery('/stats/monthly', filters), { token }),
 
   // currency: the file's currency when it isn't found in the file (optional).
-  importFile: (token, file, { dryRun = false, currency } = {}) => {
+  // categories: { rowNumber: 'Category' } chosen in the preview.
+  importFile: (token, file, { dryRun = false, currency, categories } = {}) => {
     const body = new FormData()
     body.append('file', file)
+    if (categories && Object.keys(categories).length > 0) {
+      body.append('categories', JSON.stringify(categories))
+    }
     const path = withQuery('/expenses/import', { dry_run: String(dryRun), currency })
     return request(path, { method: 'POST', body, token })
   },
@@ -116,8 +120,6 @@ export const api = {
 
   getBudgetStatus: (token, month) => request(withQuery('/budgets/status', { month }), { token }),
 
-  categorise: (token, note) => request(withQuery('/ml/categorise', { note }), { token }),
-
   getForecast: (token) => request('/ml/forecast', { token }),
 
   getAnomalies: (token, limit = 10) => request(withQuery('/ml/anomalies', { limit }), { token }),
@@ -125,8 +127,6 @@ export const api = {
   getSavings: (token) => request('/ml/savings', { token }),
 
   getPersona: (token) => request('/ml/persona', { token }),
-
-  getModelReport: (token) => request('/ml/model-report', { token }),
 
   assistantStatus: () => request('/assistant/status'),
 

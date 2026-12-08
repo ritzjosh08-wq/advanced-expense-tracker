@@ -104,32 +104,3 @@ export function PersonaCard({ persona, onExpand }) {
     </ChartCard>
   )
 }
-
-export function ModelReportCard({ report, onExpand }) {
-  const main = report?.models?.[0]
-  const baseline = report?.models?.find((m) => m.key === 'most_common')
-  return (
-    <ChartCard
-      title="Category predictions"
-      subtitle="How often the suggested category is right"
-      onExpand={report?.status === 'ok' ? onExpand : undefined}
-    >
-      {!report ? (
-        <EmptyChart>Measuring accuracy…</EmptyChart>
-      ) : report.status !== 'ok' ? (
-        <EmptyChart>{report.message}</EmptyChart>
-      ) : (
-        <div className="space-y-2">
-          <p className="font-serif text-4xl text-fg tabular-nums">{+(main.accuracy * 100).toFixed(1)}%</p>
-          <p className="text-sm text-fg-muted">
-            right on {report.examples} of your labelled expenses, each predicted by a model that
-            hadn’t seen it
-          </p>
-          <p className="text-xs text-fg-subtle">
-            Guessing your most common category would score {+(baseline.accuracy * 100).toFixed(1)}%.
-          </p>
-        </div>
-      )}
-    </ChartCard>
-  )
-}

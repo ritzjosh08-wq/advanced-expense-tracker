@@ -7,27 +7,6 @@ from app import ml
 # ---------- Unit tests ----------
 
 
-def test_classifier_uses_seed_knowledge():
-    model = ml.CategoryClassifier.train([])
-
-    assert model.predict("TESCO STORES 2041")[0] == "Food"
-    assert model.predict("Uber trip")[0] == "Travel"
-    assert model.predict("NETFLIX.COM")[0] == "Entertainment"
-
-
-def test_classifier_learns_from_user_examples():
-    model = ml.CategoryClassifier.train([("Gym membership PureGym", "Health")] * 3)
-
-    assert model.predict("puregym monthly")[0] == "Health"
-
-
-def test_classifier_returns_nothing_for_unknown_words():
-    model = ml.CategoryClassifier.train([])
-
-    assert model.predict("xyzzy qwerty") == (None, 0.0)
-    assert model.predict("") == (None, 0.0)
-
-
 def test_forecast_with_no_history():
     result = ml.forecast_next_month([], date(2026, 12, 7))
 
@@ -89,19 +68,8 @@ def test_find_anomalies_with_identical_amounts():
 # ---------- API ----------
 
 
-def test_categorise_endpoint(client):
-    response = client.get("/ml/categorise", params={"note": "Tesco Express"})
-
-    assert response.status_code == 200
-    assert response.json()["category"] == "Food"
-    assert response.json()["confidence"] > 0.5
 
 
-def test_categorise_learns_from_user(client, make_expense):
-    for _ in range(3):
-        make_expense(note="Vet bill", category="Pets")
-
-    assert client.get("/ml/categorise", params={"note": "vet"}).json()["category"] == "Pets"
 
 
 def test_forecast_endpoint(client, make_expense):
@@ -126,4 +94,3 @@ def test_anomalies_endpoint(client, make_expense):
 
 def test_ml_endpoints_need_login(anon_client):
     assert anon_client.get("/ml/forecast").status_code == 401
-    assert anon_client.get("/ml/categorise", params={"note": "x"}).status_code == 401

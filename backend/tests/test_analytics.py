@@ -6,7 +6,7 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
-from app.analytics import anomalies, categoriser, forecasting, personas, synthetic
+from app.analytics import anomalies, forecasting, personas, synthetic
 
 # ---------- Synthetic data ----------
 
@@ -42,78 +42,6 @@ def test_bank_style_notes_look_like_statements():
 
     assert all(n.isupper() and "'" not in n for n in notes)
     assert "CARD PAYMENT TO SAINSBURYS" in notes
-
-
-# ---------- Categoriser ----------
-
-
-def test_categoriser_knows_seed_merchants_and_messy_notes():
-    model = categoriser.TfidfCategoriser.train([])
-
-    assert model.predict("Tesco Express")[0] == "Food"
-    assert model.predict("CARD PAYMENT TO NETFLIX.COM")[0] == "Entertainment"
-    assert model.predict("AMZNMKTPLACE")[0] == "Shopping"
-    assert model.predict("qwzx vbnm") == (None, 0.0)
-    # "National Express" is Travel, but "express" alone must not mean Travel.
-    assert model.predict("Tesco Express")[1] > 0.5
-
-
-def test_categoriser_learns_a_new_merchant_from_three_examples():
-    model = categoriser.TfidfCategoriser.train([("Paws vet clinic", "Pets")] * 3)
-
-    category, confidence = model.predict("paws vet")
-    assert category == "Pets"
-    assert confidence > 0.5
-
-
-def test_saved_model_is_reused_until_the_data_changes(model_dir):
-    examples = [("Paws vet clinic", "Pets")] * 3
-
-    first = categoriser.load_or_train(1, examples)
-    saved = model_dir / "categoriser-user-1.joblib"
-    assert saved.exists()
-    modified = saved.stat().st_mtime_ns
-
-    assert categoriser.load_or_train(1, examples).predict("vet") == first.predict("vet")
-    assert saved.stat().st_mtime_ns == modified  # loaded, not retrained
-
-    categoriser.load_or_train(1, [*examples, ("Paws vet clinic", "Pets")])
-    assert saved.stat().st_mtime_ns != modified
-
-
-def test_corrupt_saved_model_is_retrained(model_dir):
-    categoriser.model_dir()
-    (model_dir / "categoriser-user-2.joblib").write_bytes(b"not a model")
-
-    assert categoriser.load_or_train(2, []).predict("Tesco")[0] == "Food"
-
-
-def _labelled(users=6, seed=3):
-    rng = np.random.default_rng(seed)
-    rows = synthetic.generate_population(users=users, months=2, seed=seed)
-    return [(synthetic.bank_style(r["note"], rng), r["category"]) for r in rows[:300]]
-
-
-def test_model_report_beats_baselines():
-    report = categoriser.evaluate(_labelled())
-
-    assert report["status"] == "ok"
-    scores = {m["key"]: m for m in report["models"]}
-    assert scores["tfidf_logreg"]["accuracy"] > scores["most_common"]["accuracy"]
-    assert scores["tfidf_logreg"]["macro_f1"] >= scores["naive_bayes"]["macro_f1"]
-    labels = report["confusion"]["labels"]
-    assert len(report["confusion"]["matrix"]) == len(labels)
-    matrix_total = sum(map(sum, report["confusion"]["matrix"]))
-    assert matrix_total + report["other_predictions"] == report["examples"]
-    assert set(report["top_terms"]) == set(labels)
-    assert report == categoriser.evaluate(_labelled())  # deterministic
-
-
-def test_model_report_needs_enough_labels():
-    report = categoriser.evaluate([("Tesco", "Food")] * 5 + [("Odd one", "Pets")])
-
-    assert report["status"] == "not_enough_data"
-    assert report["excluded_categories"] == ["Pets"]
 
 
 # ---------- Forecast ----------
@@ -300,17 +228,6 @@ def test_anomalies_endpoint_explains_with_isolation_forest(client, make_expense)
     assert "The only payment to Wedding dinner" in data[0]["reasons"]
 
 
-def test_model_report_endpoint(client, make_expense):
-    assert client.get("/ml/model-report").json()["status"] == "not_enough_data"
-
-    for note, category in [("Tesco", "Food"), ("Uber", "Transport"), ("Netflix", "Entertainment")]:
-        for _ in range(5):
-            make_expense(note=note, category=category)
-
-    data = client.get("/ml/model-report").json()
-    assert data["status"] == "ok"
-    assert data["examples"] == 15
-    assert data["models"][0]["accuracy"] == 1.0
 
 
 def test_persona_endpoint(client, make_expense):
@@ -325,5 +242,4 @@ def test_persona_endpoint(client, make_expense):
 
 
 def test_new_ml_endpoints_need_login(anon_client):
-    assert anon_client.get("/ml/model-report").status_code == 401
     assert anon_client.get("/ml/persona").status_code == 401

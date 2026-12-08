@@ -7,31 +7,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import crud, exchange, ml, schemas
 from app.analytics import anomalies as anomaly_model
-from app.analytics import categoriser, forecasting, personas
+from app.analytics import forecasting, personas
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import Expense, User
 
 router = APIRouter(prefix="/ml", tags=["Machine learning"])
-
-
-@router.get("/categorise", response_model=schemas.CategoryPrediction)
-def categorise(
-    note: str = Query(min_length=1, max_length=500),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Predict the category for an expense note, e.g. "Tesco" -> Food."""
-    model = crud.train_classifier(db, current_user.id)
-    ranked = model.predict_proba(note)
-    best, confidence = ranked[0] if ranked else (None, 0.0)
-    return {
-        "category": best,
-        "confidence": round(confidence, 3),
-        "alternatives": [
-            {"category": c, "confidence": round(p, 3)} for c, p in ranked[1:4] if p >= 0.05
-        ],
-    }
 
 
 @router.get("/forecast", response_model=schemas.Forecast)
@@ -75,12 +56,6 @@ def anomalies(
         }
         for a in found[:limit]
     ]
-
-
-@router.get("/model-report", response_model=schemas.ModelReport)
-def model_report(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """How well the category model predicts your own labelled expenses (cross-validated)."""
-    return categoriser.evaluate(crud.labelled_examples(db, current_user.id))
 
 
 @router.get("/persona", response_model=schemas.Persona)

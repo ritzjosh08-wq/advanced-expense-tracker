@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatDate, formatMoney, todayISO } from '../utils/format'
 import { decimalsOf, useCurrencies } from '../utils/currencies'
 import CurrencySelect from './CurrencySelect'
@@ -6,8 +6,6 @@ import CurrencySelect from './CurrencySelect'
 const inputClass =
   'mt-1 w-full rounded-lg border border-line-strong px-3 py-2 focus:border-accent focus:outline-none'
 
-const SUGGEST_DELAY_MS = 400
-const SUGGEST_MIN_CONFIDENCE = 0.5
 const RATE_DELAY_MS = 300
 
 export default function ExpenseForm({
@@ -16,7 +14,6 @@ export default function ExpenseForm({
   baseCurrency = 'GBP',
   onSave,
   onCancel,
-  onSuggest,
   onRate,
 }) {
   const [amount, setAmount] = useState(initial?.original_amount ?? '')
@@ -29,10 +26,6 @@ export default function ExpenseForm({
   const [expenseDate, setExpenseDate] = useState(initial?.expense_date ?? todayISO())
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-
-  const [suggestion, setSuggestion] = useState(null)
-  // The category we filled in automatically; the user typing their own wins.
-  const autoFilled = useRef(null)
 
   const isEditing = Boolean(initial)
   const currencies = useCurrencies()
@@ -61,36 +54,6 @@ export default function ExpenseForm({
   const current = foreign && lookedUp?.key === rateKey ? lookedUp : null
   const rate = Number(manualRate) > 0 ? Number(manualRate) : current?.rate
 
-  // Predict the category from the note as the user types ("Tesco" -> Food).
-  useEffect(() => {
-    if (!onSuggest || note.trim().length < 2) return
-    let cancelled = false
-    const timer = setTimeout(async () => {
-      try {
-        const result = await onSuggest(note.trim())
-        if (cancelled) return
-        if (!result.category || result.confidence < SUGGEST_MIN_CONFIDENCE) {
-          setSuggestion(null)
-          return
-        }
-        setSuggestion(result)
-        setCategory((current) => {
-          if (current === '' || current === autoFilled.current) {
-            autoFilled.current = result.category
-            return result.category
-          }
-          return current
-        })
-      } catch {
-        // Suggestions are optional; ignore failures.
-      }
-    }, SUGGEST_DELAY_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [note, onSuggest])
-
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
@@ -109,9 +72,6 @@ export default function ExpenseForm({
         setAmount('')
         setManualRate('')
         setNote('')
-        setSuggestion(null)
-        if (category === autoFilled.current) setCategory('')
-        autoFilled.current = null
       }
     } catch (err) {
       setError(err.message)
@@ -188,24 +148,6 @@ export default function ExpenseForm({
               <option key={c.id} value={c.name} />
             ))}
           </datalist>
-          {suggestion && note.trim().length >= 2 && (
-            category === suggestion.category ? (
-              <span className="mt-1 block text-xs text-fg-subtle">
-                ✨ Suggested from the note ({Math.round(suggestion.confidence * 100)}% sure)
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  autoFilled.current = suggestion.category
-                  setCategory(suggestion.category)
-                }}
-                className="mt-1 block text-xs text-accent hover:underline"
-              >
-                ✨ Use suggestion: {suggestion.category}
-              </button>
-            )
-          )}
         </label>
 
         <label className="block">

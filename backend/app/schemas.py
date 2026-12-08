@@ -184,7 +184,7 @@ class ImportedRow(BaseModel):
     base_amount: Decimal  # converted at the rate on expense_date
     category: str
     note: str | None
-    category_source: Literal["file", "predicted", "default"]
+    category_source: Literal["chosen", "file", "default"]
 
 
 class SkippedRow(BaseModel):
@@ -226,12 +226,6 @@ class RateOut(BaseModel):
 
 
 # ---------- ML ----------
-
-
-class CategoryPrediction(BaseModel):
-    category: str | None
-    confidence: float
-    alternatives: list[dict]
 
 
 class Interval(BaseModel):
@@ -276,38 +270,12 @@ class Anomaly(BaseModel):
     method: Literal["isolation_forest", "robust_z"]
 
 
-class ModelScore(BaseModel):
-    name: str
-    key: str
-    accuracy: float
-    macro_f1: float
-    weighted_f1: float
 
 
-class CategoryScore(BaseModel):
-    category: str
-    precision: float
-    recall: float
-    f1: float
-    support: int
 
 
-class ConfusionMatrix(BaseModel):
-    labels: list[str]
-    matrix: list[list[int]]
 
 
-class ModelReport(BaseModel):
-    status: Literal["ok", "not_enough_data"]
-    examples: int
-    excluded_categories: list[str]
-    message: str | None = None
-    folds: int | None = None
-    other_predictions: int = 0
-    models: list[ModelScore] = []
-    per_category: list[CategoryScore] = []
-    confusion: ConfusionMatrix | None = None
-    top_terms: dict[str, list[str]] = {}
 
 
 class PersonaTrait(BaseModel):

@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -52,8 +53,8 @@ def test_import_signed_amounts_skips_income(client):
     result = upload(client, csv_text).json()
 
     assert result["imported"] == 2
-    assert [r["category"] for r in result["rows"]] == ["Food", "Travel"]
-    assert all(r["category_source"] == "predicted" for r in result["rows"])
+    assert [r["category"] for r in result["rows"]] == ["Uncategorised", "Uncategorised"]
+    assert all(r["category_source"] == "default" for r in result["rows"])
     assert result["skipped"] == [{"row": 3, "reason": "Money in (income), not an expense"}]
     assert len(client.get("/expenses").json()) == 2
 
@@ -70,7 +71,7 @@ def test_import_debit_credit_columns_and_category_column(client):
 
     assert [(r["category"], r["category_source"]) for r in result["rows"]] == [
         ("Rent", "file"),
-        ("Other", "default"),
+        ("Uncategorised", "default"),
     ]
     assert result["skipped"][0]["row"] == 3
 
@@ -157,7 +158,7 @@ def test_import_qif(client):
 
     assert [(r["note"], r["category"], r["category_source"]) for r in result["rows"]] == [
         ("TESCO STORES", "Food", "file"),
-        ("TFL TRAVEL CHARGE", "Travel", "predicted"),
+        ("TFL TRAVEL CHARGE", "Uncategorised", "default"),
     ]
     assert result["rows"][0]["expense_date"] == "2026-12-02"
     assert [s["reason"] for s in result["skipped"]] == [
@@ -213,10 +214,10 @@ STATEMENT_WITH_COLUMNS = [
 def test_import_pdf_with_money_in_and_out_columns(client):
     result = upload_bytes(client, make_pdf(STATEMENT_WITH_COLUMNS), "statement.pdf").json()
 
-    assert [(r["expense_date"], r["note"], r["amount"], r["category"]) for r in result["rows"]] == [
-        ("2026-12-01", "LANDLORD RENT DEC", "650.00", "Rent"),
-        ("2026-12-02", "TESCO STORES 2041", "34.12", "Food"),
-        ("2026-12-02", "COSTA COFFEE", "3.45", "Food"),
+    assert [(r["expense_date"], r["note"], r["amount"]) for r in result["rows"]] == [
+        ("2026-12-01", "LANDLORD RENT DEC", "650.00"),
+        ("2026-12-02", "TESCO STORES 2041", "34.12"),
+        ("2026-12-02", "COSTA COFFEE", "3.45"),
     ]
     assert [s["reason"] for s in result["skipped"]] == ["Money in (income), not an expense"] * 2
 
@@ -291,3 +292,35 @@ def test_import_summary_is_in_the_base_currency(client):
 
     assert result["total"] == "8.50"
     assert result["summary"][0]["total"] == "8.50"
+
+
+def test_categories_chosen_in_the_preview_win(client):
+    csv_text = (
+        "Date,Description,Amount,Category\n"
+        "01/12/2026,TESCO STORES,-23.40,\n"
+        "02/12/2026,LANDLORD,-650.00,Rent\n"
+        "03/12/2026,UBER TRIP,-12.00,\n"
+    )
+    response = client.post(
+        "/expenses/import",
+        files={"file": ("statement.csv", csv_text, "text/csv")},
+        data={"categories": json.dumps({"2": "groceries", "4": "Transport"})},
+    )
+
+    rows = response.json()["rows"]
+    assert [(r["category"], r["category_source"]) for r in rows] == [
+        ("Groceries", "chosen"), ("Rent", "file"), ("Transport", "chosen"),
+    ]
+    categories = {e["note"]: e["category"]["name"] for e in client.get("/expenses").json()}
+    assert categories == {"TESCO STORES": "Groceries", "LANDLORD": "Rent", "UBER TRIP": "Transport"}
+
+
+@pytest.mark.parametrize("bad", ["not json", '["Food"]', '{"x": "Food"}', '{"2": "' + "A" * 51 + '"}'])
+def test_bad_chosen_categories_are_rejected(client, bad):
+    response = client.post(
+        "/expenses/import",
+        files={"file": ("statement.csv", "Date,Description,Amount\n01/12/2026,X,-1\n", "text/csv")},
+        data={"categories": bad},
+    )
+
+    assert response.status_code == 422

@@ -8,7 +8,7 @@ Flow:
    The API exchanges it for an access token and stores that encrypted. Access tokens never
    reach the browser.
 4. POST /banking/sync reads new transactions with Plaid's cursor-based /transactions/sync,
-   keeps posted spending, predicts categories and skips anything already saved.
+   keeps posted spending as "Uncategorised" expenses and skips anything already saved.
 
 Switched on by PLAID_CLIENT_ID, PLAID_SECRET and TOKEN_ENCRYPTION_KEY.
 """
@@ -236,7 +236,7 @@ def spending_rows(transactions: list[dict]) -> list[dict]:
 
 
 def save_rows(db: Session, user: User, rows: list[dict]) -> dict:
-    """Store new rows with predicted categories; return what the import reveal shows."""
+    """Store new rows as "Uncategorised"; return what the import reveal shows."""
     known = set(
         db.scalars(
             select(Expense.external_id).where(
@@ -261,21 +261,18 @@ def save_rows(db: Session, user: User, rows: list[dict]) -> dict:
         new.append(row)
 
     rates = exchange.get_rates(db, {(r["currency"], user.base_currency, r["expense_date"]) for r in new})
-    model = crud.train_classifier(db, user.id)
+    category = crud.get_or_create_category(db, crud.DEFAULT_CATEGORY)
     saved = []
     for row in new:
-        predicted, confidence = model.predict(row["note"])
-        category = predicted if predicted and confidence >= crud.PREDICTION_THRESHOLD else crud.DEFAULT_CATEGORY
         rate = rates[(row["currency"], user.base_currency, row["expense_date"])]
         base_amount = crud._to_base(row["amount"], rate, user.base_currency)
         db.add(Expense(
             user_id=user.id, amount=base_amount, original_amount=row["amount"],
             currency=row["currency"], exchange_rate=rate, note=row["note"],
-            category=crud.get_or_create_category(db, category),
+            category=category,
             expense_date=row["expense_date"], external_id=row["external_id"],
         ))
-        db.flush()  # a new category must be visible to the next row
-        saved.append({**row, "category": category, "base_amount": base_amount})
+        saved.append({**row, "category": crud.DEFAULT_CATEGORY, "base_amount": base_amount})
 
     summary = crud.summarise_by_category(saved)
     return {

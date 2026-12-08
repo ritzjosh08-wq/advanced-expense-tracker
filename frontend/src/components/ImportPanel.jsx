@@ -2,29 +2,15 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import { formatDate, formatMoney } from '../utils/format'
 import CurrencySelect from './CurrencySelect'
 
-const SOURCE_LABEL = {
-  file: 'from file',
-  predicted: 'auto',
-  default: 'default',
-}
-
-const FORMATS = [
-  { name: 'Bank statement (PDF)', detail: 'Text-based PDF statements downloaded from online banking' },
-  { name: 'CSV', detail: 'Spreadsheet export with date, amount and description columns' },
-  { name: 'Quicken / Microsoft Money', detail: 'QIF or .mif export; OFX/QFX files work too' },
-]
-
-// Loaded only when an import finishes: it brings Motion and confetti with it.
+// Loaded only when an import finishes: it brings Motion with it.
 const ImportReveal = lazy(() => import('./ImportReveal'))
 
-const CURRENCY_SOURCE = {
-  file: 'found in the file',
-  chosen: 'chosen by you',
-  default: 'none found in the file, so your usual currency',
-}
+const UNCATEGORISED = 'Uncategorised'
+const cellInput =
+  'w-full min-w-32 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-fg focus:border-accent focus:outline-none'
 
-// Upload a bank statement (CSV, PDF, QIF/MIF or OFX), preview what will be created, then import it.
-export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPreview, onImport }) {
+// Upload a statement (CSV, PDF, QIF/MIF or OFX), set categories in the preview, then import.
+export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, categories = [], onPreview, onImport }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -32,12 +18,18 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [currency, setCurrency] = useState(null) // null: let the file decide
-  const [reveal, setReveal] = useState(null) // the import result being celebrated
+  const [reveal, setReveal] = useState(null)
+  const [choices, setChoices] = useState({}) // { row: category } set in the preview
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulk, setBulk] = useState('')
 
   function reset() {
     setFile(null)
     setPreview(null)
     setCurrency(null)
+    setChoices({})
+    setSelected(new Set())
+    setBulk('')
     if (inputRef.current) inputRef.current.value = ''
   }
 
@@ -47,6 +39,8 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
     setResult(null)
     setPreview(null)
     setCurrency(null)
+    setChoices({})
+    setSelected(new Set())
     setFile(chosen ?? null)
     if (chosen) await loadPreview(chosen, null)
   }
@@ -68,11 +62,46 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
     loadPreview(file, code)
   }
 
+  const categoryOf = (row) => choices[row.row] ?? row.category
+  const setCategory = (rowNumber, value) => setChoices((now) => ({ ...now, [rowNumber]: value }))
+
+  function toggle(rowNumber) {
+    setSelected((now) => {
+      const next = new Set(now)
+      if (next.has(rowNumber)) next.delete(rowNumber)
+      else next.add(rowNumber)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setSelected((now) =>
+      now.size === preview.rows.length ? new Set() : new Set(preview.rows.map((r) => r.row)),
+    )
+  }
+
+  function applyBulk() {
+    const name = bulk.trim()
+    if (!name) return
+    setChoices((now) => {
+      const next = { ...now }
+      for (const rowNumber of selected) next[rowNumber] = name
+      return next
+    })
+    setSelected(new Set())
+    setBulk('')
+  }
+
   async function handleImport() {
     setBusy(true)
     setError('')
     try {
-      const imported = await onImport(file, currency ?? preview.currency)
+      const picked = {}
+      for (const row of preview.rows) {
+        const name = categoryOf(row).trim()
+        if (name && name !== row.category) picked[row.row] = name
+      }
+      const imported = await onImport(file, currency ?? preview.currency, picked)
       setResult(imported)
       if (imported.imported > 0) setReveal(imported)
       reset()
@@ -83,81 +112,102 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
     }
   }
 
+  const uncategorised = preview ? preview.rows.filter((r) => categoryOf(r).trim() === UNCATEGORISED).length : 0
+  const allSelected = preview && preview.rows.length > 0 && selected.size === preview.rows.length
+
   return (
-    <section className="glass space-y-4 rounded-2xl p-5">
+    <section className="panel space-y-4 p-5" aria-labelledby="import-heading">
       {reveal && (
         <Suspense fallback={null}>
           <ImportReveal result={reveal} colors={colors} onClose={() => setReveal(null)} />
         </Suspense>
       )}
-      <div>
-        <h2 className="text-lg font-semibold text-fg">Import a bank statement</h2>
-        <p className="text-sm text-fg-subtle">
-          Upload a statement from your bank or money app. Money in is skipped, categories are
-          filled in automatically, and expenses you already have are not added twice.
-        </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="import-heading" className="text-lg font-semibold text-fg">
+          Import statement
+        </h2>
+        <span className="text-xs text-fg-subtle">PDF, CSV, QIF, OFX</span>
       </div>
 
-      <ul className="grid gap-2 text-sm sm:grid-cols-3">
-        {FORMATS.map((format) => (
-          <li key={format.name} className="rounded-lg border border-line bg-surface-2/50 px-3 py-2">
-            <span className="block font-medium text-fg">{format.name}</span>
-            <span className="block text-xs text-fg-subtle">{format.detail}</span>
-          </li>
+      <datalist id="import-category-options">
+        {categories.map((c) => (
+          <option key={c.id} value={c.name} />
         ))}
-      </ul>
+      </datalist>
 
       <input
         ref={inputRef}
         type="file"
+        aria-label="Statement file"
         accept=".csv,.pdf,.qif,.mif,.ofx,.qfx,text/csv,application/pdf"
         onChange={handleFile}
         disabled={busy}
-        className="block w-full text-sm text-fg-muted file:mr-4 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:py-2 file:font-medium file:text-accent-ink hover:file:bg-accent-strong"
+        className="block w-full text-sm text-fg-muted file:mr-4 file:rounded-md file:border-0 file:bg-accent file:px-4 file:py-2 file:font-medium file:text-accent-ink hover:file:bg-accent-strong"
       />
 
-      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
-      {busy && <p className="text-sm text-fg-subtle">Reading file…</p>}
+      {error && <p role="alert" className="notice-negative">{error}</p>}
+      {busy && <p className="text-sm text-fg-subtle">Reading…</p>}
 
       {result && (
-        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
-          Imported {result.imported} {result.imported === 1 ? 'expense' : 'expenses'}
-          {result.skipped.length > 0 &&
-            `, skipped ${result.skipped.length} ${result.skipped.length === 1 ? 'row' : 'rows'}`}.
+        <p className="notice-positive">
+          {result.imported} imported
+          {result.skipped.length > 0 && ` · ${result.skipped.length} skipped`}
         </p>
       )}
 
       {preview && (
         <div className="space-y-3">
-          <p className="text-sm text-fg-muted">
-            <strong>{preview.rows.length}</strong> {preview.rows.length === 1 ? 'expense' : 'expenses'}{' '}
-            ready to import
-            {preview.skipped.length > 0 && (
-              <>
-                , <strong>{preview.skipped.length}</strong>{' '}
-                {preview.skipped.length === 1 ? 'row' : 'rows'} will be skipped
-              </>
-            )}
-            .
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
-            <label htmlFor="import-currency">Amounts in this file are in</label>
-            <CurrencySelect
-              id="import-currency"
-              value={preview.currency}
-              onChange={handleCurrency}
-              disabled={busy}
-              className="w-24 rounded-lg border border-line-strong bg-surface-2 px-2 py-1 text-fg"
-            />
-            <span className="text-fg-subtle">({CURRENCY_SOURCE[preview.currency_source]})</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fg-muted">
+            <span className="tabular-nums">
+              {preview.rows.length} {preview.rows.length === 1 ? 'row' : 'rows'}
+              {preview.skipped.length > 0 && ` · ${preview.skipped.length} skipped`}
+              {uncategorised > 0 && ` · ${uncategorised} uncategorised`}
+            </span>
+            <label className="flex items-center gap-2">
+              Currency
+              <CurrencySelect
+                id="import-currency"
+                value={preview.currency}
+                onChange={handleCurrency}
+                disabled={busy}
+                className="w-24 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-fg"
+              />
+            </label>
           </div>
 
+          {selected.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface-2/60 px-3 py-2 text-sm">
+              <span className="text-fg-muted tabular-nums">{selected.size} selected</span>
+              <input
+                list="import-category-options"
+                aria-label="Category for selected rows"
+                placeholder="Category"
+                value={bulk}
+                maxLength={50}
+                onChange={(e) => setBulk(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && applyBulk()}
+                className={`${cellInput} max-w-48`}
+              />
+              <button type="button" onClick={applyBulk} disabled={!bulk.trim()} className="btn-secondary">
+                Apply
+              </button>
+            </div>
+          )}
+
           {preview.rows.length > 0 && (
-            <div className="max-h-80 overflow-auto rounded-lg border border-line">
+            <div className="max-h-96 overflow-auto rounded-md border border-line">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-surface-2 text-fg-subtle">
+                <thead className="sticky top-0 z-10 bg-surface-2 text-fg-subtle">
                   <tr>
+                    <th className="w-8 px-3 py-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all rows"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        className="accent-[var(--color-accent)]"
+                      />
+                    </th>
                     <th className="px-3 py-2 font-medium">Date</th>
                     <th className="px-3 py-2 font-medium">Description</th>
                     <th className="px-3 py-2 font-medium">Category</th>
@@ -165,28 +215,45 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
                   </tr>
                 </thead>
                 <tbody>
-                  {preview.rows.map((row) => (
-                    <tr key={row.row} className="border-t border-line">
-                      <td className="px-3 py-2 whitespace-nowrap text-fg-muted">
-                        {formatDate(row.expense_date)}
-                      </td>
-                      <td className="px-3 py-2 text-fg-muted">{row.note}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        <span className="rounded-full bg-surface-2 px-2 py-1 text-xs font-medium text-fg-muted">
-                          {row.category}
-                        </span>{' '}
-                        <span className="text-xs text-fg-subtle">{SOURCE_LABEL[row.category_source]}</span>
-                      </td>
-                      <td className="px-3 py-2 text-right font-medium text-fg tabular-nums">
-                        {formatMoney(row.amount, row.currency)}
-                        {row.currency !== baseCurrency && (
-                          <span className="block text-xs font-normal text-fg-subtle">
-                            ≈ {formatMoney(row.base_amount, baseCurrency)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {preview.rows.map((row) => {
+                    const category = categoryOf(row)
+                    return (
+                      <tr key={row.row} className="border-t border-line">
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${row.note ?? `row ${row.row}`}`}
+                            checked={selected.has(row.row)}
+                            onChange={() => toggle(row.row)}
+                            className="accent-[var(--color-accent)]"
+                          />
+                        </td>
+                        <td className="px-3 py-2 whitespace-nowrap text-fg-muted tabular-nums">
+                          {formatDate(row.expense_date)}
+                        </td>
+                        <td className="px-3 py-2 text-fg">{row.note}</td>
+                        <td className="px-3 py-2">
+                          <input
+                            list="import-category-options"
+                            aria-label={`Category for ${row.note ?? `row ${row.row}`}`}
+                            value={category}
+                            maxLength={50}
+                            onChange={(e) => setCategory(row.row, e.target.value)}
+                            onFocus={(e) => category === UNCATEGORISED && e.target.select()}
+                            className={`${cellInput} ${category === UNCATEGORISED ? 'text-fg-subtle italic' : ''}`}
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium whitespace-nowrap text-fg tabular-nums">
+                          {formatMoney(row.amount, row.currency)}
+                          {row.currency !== baseCurrency && (
+                            <span className="block text-xs font-normal text-fg-subtle">
+                              ≈ {formatMoney(row.base_amount, baseCurrency)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -194,10 +261,10 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
 
           {preview.skipped.length > 0 && (
             <details className="text-sm text-fg-muted">
-              <summary className="cursor-pointer">Why rows are skipped</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
+              <summary className="cursor-pointer">Skipped rows</summary>
+              <ul className="mt-2 space-y-1 pl-1">
                 {preview.skipped.map((row) => (
-                  <li key={row.row}>
+                  <li key={row.row} className="tabular-nums">
                     Line {row.row}: {row.reason}
                   </li>
                 ))}
@@ -210,15 +277,11 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, onPrevi
               type="button"
               onClick={handleImport}
               disabled={busy || preview.rows.length === 0}
-              className="rounded-lg bg-accent px-4 py-2 font-medium text-accent-ink hover:bg-accent-strong disabled:opacity-50"
+              className="btn-primary"
             >
-              Import {preview.rows.length} {preview.rows.length === 1 ? 'expense' : 'expenses'}
+              Import {preview.rows.length}
             </button>
-            <button
-              type="button"
-              onClick={reset}
-              className="rounded-lg border border-line-strong px-4 py-2 hover:bg-surface-2"
-            >
+            <button type="button" onClick={reset} className="btn-secondary">
               Cancel
             </button>
           </div>

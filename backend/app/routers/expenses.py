@@ -1,6 +1,8 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+import json
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app import crud, importer, schemas
@@ -39,6 +41,24 @@ def export_expenses(
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
 
+def _chosen_categories(raw: str | None) -> dict[int, str]:
+    """{row number: category name} from the preview's JSON, checked."""
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        chosen = {int(row): str(name).strip() for row, name in data.items()}
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, 'categories must look like {"12": "Food"}'
+        ) from None
+    if any(len(name) > 50 for name in chosen.values()):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Category names are 50 characters at most"
+        )
+    return chosen
+
+
 @router.post("/import", response_model=schemas.ImportResult)
 async def import_expenses(
     file: UploadFile = File(description="Bank statement: CSV, PDF, QIF (Quicken/Money) or OFX"),
@@ -46,21 +66,27 @@ async def import_expenses(
     currency: schemas.CurrencyCode | None = Query(
         default=None, description="The file's currency, if it isn't found in the file"
     ),
+    categories: str | None = Form(
+        default=None, description='Categories chosen in the preview, as JSON: {"12": "Food"}'
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Import expenses from a bank statement (CSV, PDF, QIF or OFX).
 
-    Categories come from the file's category column if it has one, otherwise from
-    the auto-categoriser; rows already in the account are skipped.
+    Each row's category is the one chosen in the preview, else the file's category column,
+    else "Uncategorised". Rows already in the account are skipped.
     """
+    chosen = _chosen_categories(categories)
     raw = await file.read(MAX_IMPORT_BYTES + 1)
     if len(raw) > MAX_IMPORT_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 2 MB"
         )
     try:
-        return crud.import_expenses(db, current_user, raw, dry_run, file.filename, currency)
+        return crud.import_expenses(
+            db, current_user, raw, dry_run, file.filename, currency, chosen
+        )
     except importer.ImportFileError as err:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err))
 

@@ -160,8 +160,7 @@ def test_sync_imports_posted_spending_only(client, plaid):
     assert data["still_loading"] is False
     expenses = {e["note"]: e for e in client.get("/expenses").json()}
     assert set(expenses) == {"Tesco", "NETFLIX.COM", "CAFE DE FLORE PARIS"}
-    assert expenses["Tesco"]["category"]["name"] == "Food"
-    assert expenses["NETFLIX.COM"]["category"]["name"] == "Entertainment"
+    assert {e["category"]["name"] for e in expenses.values()} == {"Uncategorised"}
     cafe = expenses["CAFE DE FLORE PARIS"]
     assert (cafe["currency"], Decimal(cafe["original_amount"])) == ("EUR", Decimal("18.40"))
     assert Decimal(cafe["amount"]) == Decimal("15.64")  # 18.40 EUR at the test rate 0.85

@@ -194,3 +194,49 @@ body {
     animation: none !important;
   }
 }
+
+/* Shared building blocks. */
+@utility panel {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+}
+@utility btn-primary {
+  border-radius: 0.5rem;
+  background-color: var(--color-accent);
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  color: var(--color-accent-ink);
+  &:hover {
+    background-color: var(--color-accent-strong);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+@utility btn-secondary {
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line-strong);
+  padding: 0.5rem 1rem;
+  color: var(--color-fg);
+  &:hover {
+    background-color: var(--color-surface-2);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+@utility notice-positive {
+  border-radius: 0.5rem;
+  background-color: rgb(16 185 129 / 0.1);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: rgb(110 231 183);
+}
+@utility notice-negative {
+  border-radius: 0.5rem;
+  background-color: rgb(239 68 68 / 0.1);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: rgb(252 165 165);
+}

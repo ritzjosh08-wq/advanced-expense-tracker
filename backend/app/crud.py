@@ -9,7 +9,6 @@ from sqlalchemy import Select, extract, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import exchange, importer, ml, schemas
-from app.analytics import categoriser
 from app.currencies import check_places, quantum, round_money
 from app.models import Budget, Category, Expense, PasswordResetToken, User
 from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
@@ -285,8 +284,7 @@ def export_expenses_csv(db: Session, user_id: int, **filters) -> str:
 
 # ---------- CSV import ----------
 
-PREDICTION_THRESHOLD = 0.5  # below this the model's guess is not trusted
-DEFAULT_CATEGORY = "Other"
+DEFAULT_CATEGORY = "Uncategorised"  # for rows without a category; the user sets it
 
 
 def import_expenses(
@@ -296,8 +294,12 @@ def import_expenses(
     dry_run: bool,
     filename: str | None = None,
     currency: str | None = None,
+    categories: dict[int, str] | None = None,
 ) -> dict:
     """Parse a bank export (CSV, PDF, QIF, OFX) and create expenses; dry_run only previews.
+
+    Each row's category is the one the user chose in the preview (`categories`, by row
+    number), else the file's category column, else "Uncategorised".
 
     The file's currency is `currency` if given, else the one found in the file, else the
     user's base currency; a CSV currency column overrides it row by row. Each row is
@@ -328,7 +330,6 @@ def import_expenses(
     rates = exchange.get_rates(
         db, {(item.currency, user.base_currency, item.expense_date) for item in valid}
     )
-    model = train_classifier(db, user.id)
     existing = Counter(
         db.execute(
             select(
@@ -345,14 +346,13 @@ def import_expenses(
             skipped.append(importer.SkippedRow(item.row, "Already imported"))
             continue
 
-        if item.category:
+        chosen = (categories or {}).get(item.row, "").strip()
+        if chosen:
+            category, source = chosen.title(), "chosen"
+        elif item.category and item.category.strip():
             category, source = item.category.strip().title(), "file"
         else:
-            predicted, confidence = model.predict(item.note)
-            if predicted and confidence >= PREDICTION_THRESHOLD:
-                category, source = predicted, "predicted"
-            else:
-                category, source = DEFAULT_CATEGORY, "default"
+            category, source = DEFAULT_CATEGORY, "default"
 
         rate = rates[(item.currency, user.base_currency, item.expense_date)]
         rows.append(
@@ -412,26 +412,7 @@ def summarise_by_category(rows: list[dict]) -> list[dict]:
     return sorted(groups.values(), key=lambda g: (-g["total"], g["category"]))
 
 
-# ---------- ML ----------
-
-TRAINING_LIMIT = 2000  # most recent labelled expenses used to personalise the model
-
-
-def labelled_examples(db: Session, user_id: int) -> list[tuple[str, str]]:
-    """The user's most recent (note, category) pairs, oldest first."""
-    rows = db.execute(
-        select(Expense.note, Category.name)
-        .join(Expense.category)
-        .where(Expense.user_id == user_id, Expense.note.is_not(None), Expense.note != "")
-        .order_by(Expense.id.desc())
-        .limit(TRAINING_LIMIT)
-    ).all()
-    return [(note, name) for note, name in reversed(rows)]
-
-
-def train_classifier(db: Session, user_id: int) -> categoriser.TfidfCategoriser:
-    """The user's TF-IDF + logistic regression model (reused from disk when unchanged)."""
-    return categoriser.load_or_train(user_id, labelled_examples(db, user_id))
+# ---------- Analytics ----------
 
 
 def get_category_month_totals(db: Session, user_id: int) -> dict[str, dict[str, Decimal]]:

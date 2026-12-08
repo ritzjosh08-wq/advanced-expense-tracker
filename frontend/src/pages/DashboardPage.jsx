@@ -13,13 +13,12 @@ import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
 import ImportPanel from '../components/ImportPanel'
 import Logo from '../components/Logo'
-import { AnomaliesCard, ForecastCard, ModelReportCard, PersonaCard } from '../components/InsightCards'
+import { AnomaliesCard, ForecastCard, PersonaCard } from '../components/InsightCards'
 import Modal from '../components/Modal'
 import {
   AnomaliesDetail,
   CategoryDetail,
   ForecastDetail,
-  ModelReportDetail,
   MonthlyDetail,
   PersonaDetail,
   SavingsDetail,
@@ -45,7 +44,6 @@ const DETAILS = {
   anomalies: { title: 'Unusual expenses', subtitle: 'Expenses much larger than usual for their category' },
   savings: { title: 'Savings plan', subtitle: 'How much you could put aside next month' },
   persona: { title: 'Your spending persona', subtitle: 'The spending pattern closest to yours' },
-  model: { title: 'Category predictions', subtitle: 'How well the suggested categories match yours' },
 }
 
 export default function DashboardPage() {
@@ -143,17 +141,18 @@ export default function DashboardPage() {
     }
   }, [token, filters, filtersInvalid, budgetMonth, reloadKey, logout])
 
-  // Persona and model report take a moment to compute, so they load separately and
-  // never hold up the rest of the dashboard (the old values stay until new ones arrive).
-  const [learned, setLearned] = useState({ persona: null, report: null })
+  // The persona takes a moment to compute, so it loads separately and never holds up
+  // the rest of the dashboard (the old value stays until the new one arrives).
+  const [learned, setLearned] = useState({ persona: null })
   useEffect(() => {
     let cancelled = false
-    Promise.all([api.getPersona(token), api.getModelReport(token)])
-      .then(([persona, report]) => {
-        if (!cancelled) setLearned({ persona, report })
+    api
+      .getPersona(token)
+      .then((persona) => {
+        if (!cancelled) setLearned({ persona })
       })
       .catch(() => {
-        if (!cancelled) setLearned({ persona: null, report: null })
+        if (!cancelled) setLearned({ persona: null })
       })
     return () => {
       cancelled = true
@@ -179,7 +178,6 @@ export default function DashboardPage() {
     () => buildCategoryColors(data.allTimeByCategory),
     [data.allTimeByCategory],
   )
-  const suggestCategory = useCallback((note) => api.categorise(token, note), [token])
   const lookUpRate = useCallback((source, on) => api.getRate(token, source, on), [token])
   const baseCurrency = user?.base_currency ?? 'GBP'
   const [changingCurrency, setChangingCurrency] = useState(false)
@@ -245,8 +243,8 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleImport(file, currency) {
-    const result = await api.importFile(token, file, { currency })
+  async function handleImport(file, currency, categories) {
+    const result = await api.importFile(token, file, { currency, categories })
     reload()
     return result
   }
@@ -361,7 +359,6 @@ export default function DashboardPage() {
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
               <AnomaliesCard anomalies={data.anomalies} onExpand={() => setDetail('anomalies')} />
               <PersonaCard persona={learned.persona} onExpand={() => setDetail('persona')} />
-              <ModelReportCard report={learned.report} onExpand={() => setDetail('model')} />
             </div>
           </div>
         )}
@@ -375,7 +372,6 @@ export default function DashboardPage() {
               onSave={handleSave}
               baseCurrency={baseCurrency}
               onCancel={() => setEditing(null)}
-              onSuggest={suggestCategory}
               onRate={lookUpRate}
             />
             {filterBar}
@@ -435,6 +431,7 @@ export default function DashboardPage() {
             onPreview={(file, currency) => api.importFile(token, file, { dryRun: true, currency })}
             baseCurrency={baseCurrency}
             colors={categoryColors}
+            categories={data.categories}
             onImport={handleImport}
           />
         )}
@@ -454,7 +451,6 @@ export default function DashboardPage() {
         {detail === 'forecast' && <ForecastDetail forecast={data.forecast} />}
         {detail === 'anomalies' && <AnomaliesDetail anomalies={data.anomalies} />}
         {detail === 'persona' && <PersonaDetail persona={learned.persona} />}
-        {detail === 'model' && <ModelReportDetail report={learned.report} />}
         {detail === 'savings' && (
           <SavingsDetail plan={data.savings} occupation={user?.occupation} onSaveIncome={handleSaveIncome} />
         )}
