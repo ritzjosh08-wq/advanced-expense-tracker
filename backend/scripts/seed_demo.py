@@ -6,8 +6,9 @@ and needs no database password. Uses only the standard library.
 Usage (from backend/):
     DEMO_PASSWORD='any-long-random-string' python scripts/seed_demo.py https://ritvik-expense-api.onrender.com
 
-The password is only used by this script: visitors log in with the "Explore the live demo"
-button, which needs DEMO_EMAIL set on the API. Re-run the script any time to reset the demo.
+The password is only needed to create the account: visitors (and later runs of this script)
+log in with the demo login, which needs DEMO_EMAIL set on the API. Re-run the script any time
+to reset the demo; once the account exists, DEMO_PASSWORD can be left out.
 """
 
 import json
@@ -34,7 +35,7 @@ SPENDING = [
     ("Food", "Pret A Manger", 4, 9, 3),
     ("Food", "Deliveroo", 14, 28, 2),
     ("Transport", "TfL", 3, 9, 6),
-    ("Transport", "Trainline", 18, 46, 1),
+    ("Travel", "Trainline", 18, 46, 1),
     ("Entertainment", "Netflix", 10.99, 10.99, 1),
     ("Entertainment", "Spotify", 11.99, 11.99, 1),
     ("Entertainment", "Odeon cinema", 9, 16, 1),
@@ -44,9 +45,9 @@ SPENDING = [
 # One-off purchases that the anomaly detector should flag: (months ago, day, category, note, amount)
 ONE_OFFS = [
     (2, 14, "Shopping", "New laptop - Currys", 749.00),
-    (4, 22, "Transport", "Flight home - British Airways", 189.00),
+    (4, 22, "Travel", "Flight home - British Airways", 189.00),
 ]
-BUDGETS = {"Food": 320, "Entertainment": 45, "Shopping": 120, "Transport": 90}
+BUDGETS = {"Food": 320, "Entertainment": 45, "Shopping": 120, "Transport": 50}
 
 
 class Api:
@@ -98,6 +99,17 @@ def build_expenses(today: date) -> list[dict]:
     return expenses
 
 
+def log_in_with_demo_button(api: Api) -> bool:
+    """Use POST /auth/demo when the API has the demo account set up."""
+    try:
+        if not api.call("GET", "/auth/demo")["enabled"]:
+            return False
+    except urllib.error.HTTPError:
+        return False  # an older API without the demo endpoints
+    api.token = api.call("POST", "/auth/demo")["access_token"]
+    return True
+
+
 def log_in_or_register(api: Api, password: str) -> None:
     credentials = {"username": DEMO_EMAIL, "password": password}
     try:
@@ -125,14 +137,14 @@ def reset_data(api: Api) -> None:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    password = os.getenv("DEMO_PASSWORD")
-    if not password or len(password) < 12:
-        sys.exit("Set DEMO_PASSWORD to a random string of at least 12 characters.")
-
     api = Api(sys.argv[1])
     print(f"Waking {api.base_url} …")
     api.call("GET", "/")
-    log_in_or_register(api, password)
+    if not log_in_with_demo_button(api):
+        password = os.getenv("DEMO_PASSWORD")
+        if not password or len(password) < 12:
+            sys.exit("Set DEMO_PASSWORD to a random string of at least 12 characters.")
+        log_in_or_register(api, password)
     print(f"Logged in as {DEMO_EMAIL}; clearing old demo data …")
     reset_data(api)
 
