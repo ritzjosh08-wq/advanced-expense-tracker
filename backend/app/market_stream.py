@@ -35,6 +35,7 @@ from app.models import MarketCache, Trade, WatchlistItem
 log = logging.getLogger(__name__)
 
 URL = "wss://ws.finnhub.io"
+REST_URL = "https://finnhub.io/api/v1"
 MAX_SYMBOLS = 50  # Finnhub's free plan
 CACHE_EVERY = 30  # seconds between writes of the latest prices to market_cache
 MAX_BACKOFF = 60  # seconds
@@ -133,6 +134,21 @@ def _default_connect(url: str):
     return connect(url, open_timeout=15, ping_interval=20, ping_timeout=20, max_queue=256)
 
 
+def _fetch_quote(api_key: str, symbol: str) -> dict:
+    """Finnhub's REST quote: {c: current, pc: previous close, t: Unix time, ...}."""
+    import httpx
+
+    response = httpx.get(f"{REST_URL}/quote", params={"symbol": symbol, "token": api_key}, timeout=6)
+    response.raise_for_status()
+    return response.json()
+
+
+def _session_key(now: datetime | None = None) -> tuple[date, bool]:
+    """Changes at midnight New York time and at the open: when the previous close can change."""
+    now = now or datetime.now(UTC)
+    return now.astimezone(NEW_YORK).date(), us_market_open(now)
+
+
 def _decimal(value) -> Decimal | None:
     try:
         result = Decimal(str(value))
@@ -145,7 +161,8 @@ class MarketStream:
     name = "Finnhub"
 
     def __init__(self, api_key: str, session_factory: Callable[[], Session] | None = None,
-                 connect: Callable = _default_connect, sleep: Callable = asyncio.sleep, url: str = URL):
+                 connect: Callable = _default_connect, sleep: Callable = asyncio.sleep, url: str = URL,
+                 fetch_quote: Callable[[str, str], dict] = _fetch_quote, pace: float = 0.1):
         if session_factory is None:
             from app.database import SessionLocal
 
@@ -155,6 +172,9 @@ class MarketStream:
         self._connect = connect
         self._sleep = sleep
         self._url = url
+        self._fetch_quote = fetch_quote
+        self._pace = pace  # seconds between REST calls (free plan: 30 a second, 60 a minute)
+        self._close_session: dict[str, tuple] = {}  # when each previous close came from Finnhub
         self.latest: dict[str, Tick] = {}
         self.previous_close: dict[str, Decimal] = {}
         self.subscribed: set[str] = set()
@@ -237,7 +257,7 @@ class MarketStream:
             for symbol in wanted:
                 entry = db.get(MarketCache, f"quote:{symbol}")
                 previous = _decimal((entry.payload or {}).get("previous_close")) if entry else None
-                if previous:
+                if previous and symbol not in self._close_session:  # Finnhub's own figure wins
                     self.previous_close[symbol] = previous
         return wanted
 
@@ -287,8 +307,34 @@ class MarketStream:
         elif kind == "error":
             log.warning("Finnhub stream error: %s", message.get("msg"))
 
+    def load_previous_closes(self, symbols) -> int:
+        """Previous close (for the day's change) and the last price, from Finnhub's REST quote,
+        for symbols not yet fetched this session. Returns how many were fetched."""
+        session = _session_key()
+        fetched = 0
+        for symbol in sorted(symbols):
+            if self._close_session.get(symbol) == session:
+                continue
+            if fetched:
+                time.sleep(self._pace)
+            try:
+                data = self._fetch_quote(self._api_key, symbol) or {}
+            except Exception as error:  # never log the error itself: its URL carries the key
+                log.warning("Finnhub quote for %s failed (%s)", symbol, type(error).__name__)
+                continue
+            fetched += 1
+            previous, price = _decimal(data.get("pc")), _decimal(data.get("c"))
+            if not previous or previous <= 0:
+                continue  # unknown symbol, or no data yet: try again next session
+            self.previous_close[symbol] = previous
+            self._close_session[symbol] = session
+            if price and price > 0 and symbol not in self.latest:
+                self.publish(Tick(symbol, price, float(data.get("t") or 0)))
+        return fetched
+
     async def _sync(self, ws) -> None:
         wanted = set(await asyncio.to_thread(self.wanted_symbols))
+        await asyncio.to_thread(self.load_previous_closes, wanted)
         for symbol in sorted(self.subscribed - wanted):
             await ws.send(json.dumps({"type": "unsubscribe", "symbol": symbol}))
         for symbol in sorted(wanted - self.subscribed):
@@ -310,6 +356,7 @@ class MarketStream:
         while True:
             await asyncio.sleep(CACHE_EVERY)
             try:
+                await asyncio.to_thread(self.load_previous_closes, set(self.subscribed))  # new day, or the open
                 await asyncio.to_thread(self.save_to_cache)
             except Exception:
                 log.exception("could not save live prices to the cache")

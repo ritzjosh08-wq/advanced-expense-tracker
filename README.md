@@ -75,7 +75,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
   profit, today's change and allocation, totalled in your base currency. A Net worth card on
   the Overview shows the investments' value. US stock prices update in real time (Finnhub
   WebSocket) with a green/red flash; other prices come from Twelve Data (free keys, see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 316 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 321 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -446,6 +446,10 @@ search, charts, indices and everything outside the US.
   never in the URL. They then send the symbols they want; only US symbols in that person's
   own watchlist or portfolio are streamed, at most one update per symbol per second. The
   Origin header must be one of `CORS_ORIGINS`. The Finnhub key never leaves the server.
+- **The day's change:** Finnhub's stream sends only trade prices, so the previous close (and
+  the last price, shown before the first trade arrives) comes from Finnhub's REST quote with the
+  same key: once per symbol after midnight and again at the open, New York time, spaced out to
+  stay within the free plan's limits.
 - **The REST quotes stay fresh too:** the latest prices are written into the quote cache
   every 30 seconds.
 - **In the app**, the watchlist, the stock page, portfolio values and the Net worth card

@@ -105,7 +105,25 @@ def trade_message(*trades: tuple[str, float, int]) -> str:
 
 
 def make_stream(**kwargs) -> MarketStream:
+    kwargs.setdefault("fetch_quote", lambda key, symbol: {})  # no network
+    kwargs.setdefault("pace", 0)
     return MarketStream("secret-key", session_factory=TestingSessionLocal, **kwargs)
+
+
+class FakeQuotes:
+    """Finnhub's REST /quote."""
+
+    def __init__(self, **quotes):
+        self.quotes = quotes
+        self.calls: list[str] = []
+
+    def __call__(self, key, symbol):
+        assert key == "secret-key"
+        self.calls.append(symbol)
+        quote = self.quotes.get(symbol)
+        if isinstance(quote, Exception):
+            raise quote
+        return quote or {"c": 0, "pc": 0, "t": 0}  # what Finnhub sends for an unknown symbol
 
 
 # ---------- US market hours ----------
@@ -440,3 +458,68 @@ def test_watchlist_changes_update_the_subscriptions(client, monkeypatch):
     assert client.post("/market/watchlist", json={"symbol": "AAPL"}).status_code == 201
     assert client.delete("/market/watchlist/AAPL").status_code == 204
     assert len(calls) == 2
+
+
+# ---------- Previous close from Finnhub's REST quote ----------
+
+
+def test_previous_close_and_last_price_come_from_finnhub(anon_client):
+    quotes = FakeQuotes(AAPL={"c": 102, "pc": 100, "t": 1_765_000_000})
+    stream = make_stream(fetch_quote=quotes)
+    assert stream.load_previous_closes({"AAPL"}) == 1
+    assert stream.previous_close["AAPL"] == Decimal("100")
+    message = stream.tick_message("AAPL")  # the last price is known before any trade arrives
+    assert (message["price"], message["change"], message["change_percent"]) == ("102", "2", "2.00")
+
+    stream.handle(trade_message(("AAPL", 105, 1_765_000_100_000)))
+    assert stream.tick_message("AAPL")["change_percent"] == "5.00"
+
+
+def test_previous_close_is_fetched_once_per_session(anon_client, monkeypatch):
+    quotes = FakeQuotes(AAPL={"c": 102, "pc": 100, "t": 1})
+    stream = make_stream(fetch_quote=quotes)
+    session = [(date(2026, 12, 9), False)]
+    monkeypatch.setattr(market_stream, "_session_key", lambda: session[0])
+    stream.load_previous_closes({"AAPL"})
+    stream.load_previous_closes({"AAPL"})
+    assert quotes.calls == ["AAPL"]
+    session[0] = (date(2026, 12, 9), True)  # the market opens: yesterday's close may have rolled
+    quotes.quotes["AAPL"] = {"c": 103, "pc": 102, "t": 2}
+    stream.load_previous_closes({"AAPL"})
+    assert quotes.calls == ["AAPL", "AAPL"] and stream.previous_close["AAPL"] == Decimal("102")
+
+
+def test_finnhub_previous_close_beats_the_cached_one(anon_client):
+    user = add_user("a@example.com")
+    watch(user, "AAPL")
+    cache_quote("AAPL", previous_close="90")
+    stream = make_stream(fetch_quote=FakeQuotes(AAPL={"c": 101, "pc": 100, "t": 1}))
+    stream.load_previous_closes({"AAPL"})
+    stream.wanted_symbols()
+    assert stream.previous_close["AAPL"] == Decimal("100")
+
+
+def test_failed_or_unknown_quotes_are_retried_and_never_log_the_key(anon_client, caplog):
+    quotes = FakeQuotes(AAPL=OSError("https://finnhub.io/api/v1/quote?token=secret-key"))
+    stream = make_stream(fetch_quote=quotes)
+    stream.load_previous_closes({"AAPL", "NOPE"})
+    assert "AAPL" not in stream.previous_close and "NOPE" not in stream.previous_close
+    assert "secret-key" not in caplog.text
+    stream.load_previous_closes({"AAPL", "NOPE"})
+    assert sorted(quotes.calls) == ["AAPL", "AAPL", "NOPE", "NOPE"]  # tried again
+
+
+def test_subscribing_fetches_the_previous_close(anon_client):
+    user = add_user("a@example.com")
+    watch(user, "AAPL")
+    quotes = FakeQuotes(AAPL={"c": 101, "pc": 100, "t": 1})
+
+    async def scenario():
+        upstream = FakeUpstream()
+        await upstream.incoming.put(None)
+        stream = make_stream(connect=FakeConnect(upstream), fetch_quote=quotes)
+        await stream.run(max_attempts=1)
+        return stream
+
+    stream = asyncio.run(scenario())
+    assert quotes.calls == ["AAPL"] and stream.previous_close["AAPL"] == Decimal("100")
