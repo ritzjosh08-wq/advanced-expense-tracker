@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +9,8 @@ from fastapi.responses import JSONResponse
 
 from app.currencies import InvalidAmountError
 from app.exchange import RateUnavailableError
+from app import market_stream
+from app.config import CORS_ORIGINS
 from app.timing import TimingMiddleware
 from app.routers import (
     assistant,
@@ -23,17 +26,19 @@ from app.routers import (
     stats,
 )
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    market_stream.start()  # live US prices, only when FINNHUB_API_KEY is set
+    yield
+    await market_stream.stop()
+
+
 app = FastAPI(
     title="Advanced Expense Tracker API",
     version="2.0.0",
+    lifespan=lifespan,
 )
 
-# Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://app.example.com"
-CORS_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
 
 app.add_middleware(
     CORSMiddleware,

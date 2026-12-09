@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api'
 import Modal from '../Modal'
+import { portfolioWithLive, useLivePrices } from '../../hooks/useLivePrices'
 import IndicesStrip from './IndicesStrip'
+import LiveBadge from './LiveBadge'
 import Portfolio from './Portfolio'
 import StockDetail from './StockDetail'
 import SymbolSearch from './SymbolSearch'
@@ -28,6 +30,16 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
   const requested = useRef(new Set())
 
   const enabled = status?.enabled
+  // Watchlist prices come from Twelve Data, or from the live US stream when only that is on.
+  const pricesOn = Boolean(enabled || status?.live)
+
+  // Real-time US prices for everything on screen here (only while this panel is open).
+  const streamed = useMemo(
+    () => [...(watchlist ?? []).map((i) => i.symbol), ...(portfolio?.holdings ?? []).map((h) => h.symbol)],
+    [watchlist, portfolio],
+  )
+  const live = useLivePrices(token, streamed, pricesOn)
+  const livePortfolio = useMemo(() => portfolioWithLive(portfolio, live.prices), [portfolio, live.prices])
 
   useEffect(() => {
     api
@@ -37,10 +49,9 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
   }, [token])
 
   const loadLive = useCallback(() => {
-    if (!enabled) return
-    api.marketIndices(token).then(setIndices).catch(() => {})
-    api.watchlist(token).then(setWatchlist).catch((err) => setError(err.message))
-  }, [token, enabled])
+    if (enabled) api.marketIndices(token).then(setIndices).catch(() => {})
+    if (pricesOn) api.watchlist(token).then(setWatchlist).catch((err) => setError(err.message))
+  }, [token, enabled, pricesOn])
 
   const loadPortfolio = useCallback(() => {
     Promise.all([api.portfolio(token), api.trades(token)])
@@ -64,7 +75,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
 
   // Sparklines: one month of daily closes per symbol, fetched once (the server caches them).
   useEffect(() => {
-    if (!watchlist) return
+    if (!watchlist || !enabled) return
     for (const item of watchlist) {
       if (requested.current.has(item.symbol)) continue
       requested.current.add(item.symbol)
@@ -73,7 +84,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
         .then((h) => setSparklines((s) => ({ ...s, [item.symbol]: h.points })))
         .catch(() => requested.current.delete(item.symbol)) // try again on the next poll
     }
-  }, [watchlist, token])
+  }, [watchlist, token, enabled])
 
   const onSearch = useCallback((q) => api.marketSearch(token, q), [token])
   const onQuote = useCallback((symbol) => api.marketQuote(token, symbol), [token])
@@ -123,7 +134,9 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
         </>
       ) : (
         <p className="panel rounded-xl px-4 py-3 text-sm text-fg-muted">
-          Live prices aren’t available on this site. Trades and holdings still work, valued at your last trade price.
+          {status?.live
+            ? 'Search and charts aren’t available on this site, but US stock prices still update live.'
+            : 'Live prices aren’t available on this site. Trades and holdings still work, valued at your last trade price.'}
         </p>
       )}
 
@@ -141,6 +154,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
           onQuote={onQuote}
           onHistory={onHistory}
           watched={watchlist?.some((i) => i.symbol === selected.symbol)}
+          live={live}
           onWatch={watch}
           onTrade={(symbol, quote) => setTradeForm(tradeDraft(symbol, quote, selected.name))}
           onClose={() => setSelected(null)}
@@ -149,7 +163,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
 
       <section className="panel rounded-2xl p-5">
         <div className="mb-4 flex items-center justify-between gap-4">
-          <div className="flex gap-1" role="tablist" aria-label="Markets view">
+          <div className="flex items-center gap-1" role="tablist" aria-label="Markets view">
             {VIEWS.map((v) => (
               <button
                 key={v.id}
@@ -165,19 +179,28 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => setTradeForm(tradeDraft())} className="btn-secondary text-sm">
-            Add trade
-          </button>
+          <div className="flex items-center gap-3">
+            {pricesOn && <LiveBadge live={live} />}
+            <button type="button" onClick={() => setTradeForm(tradeDraft())} className="btn-secondary text-sm">
+              Add trade
+            </button>
+          </div>
         </div>
         {view === 'watchlist' ? (
-          enabled ? (
-            <Watchlist items={watchlist} sparklines={sparklines} onPick={setSelected} onRemove={unwatch} />
+          pricesOn ? (
+            <Watchlist
+              items={watchlist}
+              prices={live.prices}
+              sparklines={sparklines}
+              onPick={setSelected}
+              onRemove={unwatch}
+            />
           ) : (
             <p className="py-8 text-center text-sm text-fg-subtle">The watchlist needs live prices.</p>
           )
         ) : (
           <Portfolio
-            portfolio={portfolio}
+            portfolio={livePortfolio}
             trades={trades}
             onPick={(s) => enabled && setSelected(s)}
             onDeleteTrade={deleteTrade}
@@ -185,7 +208,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
         )}
       </section>
 
-      <p className="text-center text-xs text-fg-subtle">Market data may be delayed. Not financial advice.</p>
+      <p className="text-center text-xs text-fg-subtle">US stock prices stream live while the US market is open; other markets may be delayed. Not financial advice.</p>
 
       <Modal open={tradeForm !== null} title="Add trade" onClose={() => setTradeForm(null)}>
         {tradeForm && <TradeForm initial={tradeForm} onSave={saveTrade} onCancel={() => setTradeForm(null)} />}

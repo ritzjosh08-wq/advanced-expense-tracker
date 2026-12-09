@@ -78,7 +78,8 @@ def test_market_needs_sign_in(anon_client):
 
 def test_without_a_key_market_data_is_off_but_trades_still_work(client, monkeypatch):
     monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
-    assert client.get("/market/status").json() == {"enabled": False, "provider": None}
+    status = client.get("/market/status").json()
+    assert (status["enabled"], status["provider"], status["live"]) == (False, None, False)
     response = client.get("/market/quote/AAPL")
     assert response.status_code == 503
     assert "isn't set up" in response.json()["detail"]
@@ -93,7 +94,10 @@ def test_without_a_key_market_data_is_off_but_trades_still_work(client, monkeypa
 
 
 def test_status_names_the_provider(client, provider):
-    assert client.get("/market/status").json() == {"enabled": True, "provider": "Fake"}
+    status = client.get("/market/status").json()
+    assert (status["enabled"], status["provider"]) == (True, "Fake")
+    assert status["live"] is False and status["live_provider"] is None  # no Finnhub key in tests
+    assert isinstance(status["us_market_open"], bool)
 
 
 # ---------- Quotes, cache and fallbacks ----------

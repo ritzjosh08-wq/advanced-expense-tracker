@@ -3,13 +3,16 @@ import { OTHER_COLOR, SERIES_COLORS } from '../../utils/colors'
 import { formatDate } from '../../utils/format'
 import { formatPercent, formatPrice, formatQuantity, formatSigned, tone } from '../../utils/market'
 import { Donut, Swatch } from '../CategoryPieChart'
+import Flash from './Flash'
 
 function Tile({ label, value, change, percent, currency }) {
   return (
     <div className="panel rounded-xl px-4 py-3">
       <p className="text-xs text-fg-subtle">{label}</p>
       {value !== undefined ? (
-        <p className="font-serif text-2xl text-fg tabular-nums">{formatPrice(value, currency)}</p>
+        <p className="font-serif text-2xl text-fg tabular-nums">
+          <Flash value={value}>{formatPrice(value, currency)}</Flash>
+        </p>
       ) : (
         <p className={`font-serif text-2xl tabular-nums ${tone(change)}`}>{formatSigned(change, currency)}</p>
       )}
@@ -84,14 +87,20 @@ export default function Portfolio({ portfolio, trades, onPick, onDeleteTrade }) 
                     <td className="py-2 pr-3 text-right tabular-nums">{formatQuantity(h.quantity)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{formatPrice(h.average_cost, h.currency)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">
-                      {formatPrice(h.price, h.currency)}
+                      <Flash value={h.price} className="px-1">
+                        {formatPrice(h.price, h.currency)}
+                      </Flash>
                       {(!h.price_from_quote || h.stale) && (
                         <span className="ml-1 text-xs text-fg-subtle" title={h.price_from_quote ? 'Delayed' : 'Last trade price'}>
                           *
                         </span>
                       )}
                     </td>
-                    <td className="py-2 pr-3 text-right text-fg tabular-nums">{formatPrice(h.market_value, h.currency)}</td>
+                    <td className="py-2 pr-3 text-right text-fg tabular-nums">
+                      <Flash value={h.market_value} className="px-1">
+                        {formatPrice(h.market_value, h.currency)}
+                      </Flash>
+                    </td>
                     <td className={`py-2 pr-3 text-right tabular-nums ${tone(h.unrealised)}`}>
                       {formatSigned(h.unrealised, h.currency)}
                       <span className="block text-xs">{formatPercent(h.unrealised_percent)}</span>

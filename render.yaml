@@ -40,6 +40,8 @@ services:
         value: GB
       - key: TWELVE_DATA_API_KEY # optional: live market data; you paste it in Render
         sync: false
+      - key: FINNHUB_API_KEY # optional: real-time US stock prices over WebSocket; you paste it in Render
+        sync: false
 
   # ---------- React frontend ----------
   - type: web

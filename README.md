@@ -73,8 +73,9 @@ of realistic sample data, with no sign-up needed. You can also register your own
   watchlist with sparklines that refreshes every minute while the tab is visible, and a
   portfolio: record buys and sells, and see holdings, average cost, unrealised and realised
   profit, today's change and allocation, totalled in your base currency. A Net worth card on
-  the Overview shows the investments' value. Live prices need a free Twelve Data key (see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 284 pytest tests and
+  the Overview shows the investments' value. US stock prices update in real time (Finnhub
+  WebSocket) with a green/red flash; other prices come from Twelve Data (free keys, see below)
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 316 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -240,6 +241,7 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
 | `TWELVE_DATA_API_KEY` | backend | Optional: live market data (quotes, charts, search). Without it, trades and holdings still work at your own trade prices |
 | `MARKET_QUOTE_TTL`, `MARKET_REQUESTS_PER_MINUTE`, `MARKET_REQUESTS_PER_DAY`, `MARKET_RESERVED_PER_MINUTE` | backend | Optional: seconds a quote stays fresh (300) and the provider's request limits (8, 800; 3 kept for clicks) |
+| `FINNHUB_API_KEY` | backend | Optional: real-time US stock prices over Finnhub's WebSocket (see "Live US prices"). Without it, prices are Twelve Data's delayed quotes |
 | `MARKET_FETCH_TIMEOUT` | backend | Optional: seconds to wait for the market data provider (default 6) |
 | `SLOW_REQUEST_MS` | backend | Optional: requests at least this slow are logged with their database time (default 500) |
 | `RESULT_CACHE_SIZE` | backend | Optional: how many cached results (forecasts, stats, lists) to keep in memory (default 2000) |
@@ -294,7 +296,8 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | DELETE | `/banking/connections/{id}` | Disconnect a bank (synced expenses are kept) |
 | GET | `/ml/savings` | Next month's savings plan |
 | GET | `/currencies` | Every supported currency with its decimal places |
-| GET | `/market/status` | Whether live market data is on, and the provider |
+| GET | `/market/status` | Whether market data is on, the provider, whether US prices are streaming live, and whether the US market is open |
+| WebSocket | `/market/live` | Real-time US prices for your watchlist and portfolio (see "Live US prices") |
 | GET | `/market/indices` | FTSE 100, S&P 500, NASDAQ, Dow, NIFTY 50, SENSEX, Nikkei 225 and DAX, each through an ETF that tracks it |
 | GET | `/market/search` | `?q=apple` → matching stocks and ETFs |
 | GET | `/market/quote/{symbol}` | Price, change, day range, volume, currency, market open/closed, and when it was fetched |
@@ -428,6 +431,42 @@ If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_
   holdings are valued at the last trade price.
 - **Tested without the network:** [tests/test_market.py](backend/tests/test_market.py) uses a
   fake provider and a mocked HTTP transport.
+
+### Live US prices
+
+US stocks in anyone's watchlist or portfolio get real-time prices from Finnhub's free
+WebSocket ([market_stream.py](backend/app/market_stream.py)); Twelve Data still does
+search, charts, indices and everything outside the US.
+
+- **One upstream connection** for the whole API, opened at start-up when `FINNHUB_API_KEY`
+  is set. It subscribes to the US symbols across all watchlists and portfolios (at most 50,
+  the ones the most people follow first) and re-subscribes whenever a watchlist or trade
+  changes. If it drops, it reconnects after 1, 2, 4 … up to 60 seconds.
+- **Browsers** connect to `/market/live` and send their sign-in token as the first message,
+  never in the URL. They then send the symbols they want; only US symbols in that person's
+  own watchlist or portfolio are streamed, at most one update per symbol per second. The
+  Origin header must be one of `CORS_ORIGINS`. The Finnhub key never leaves the server.
+- **The REST quotes stay fresh too:** the latest prices are written into the quote cache
+  every 30 seconds.
+- **In the app**, the watchlist, the stock page, portfolio values and the Net worth card
+  update as trades happen, each change flashing green or red (no flash with reduced motion).
+  The stock page's 1D chart grows with each trade. The socket is open only while one of
+  those is on screen, and pauses when the browser tab is hidden. A badge shows **Live**,
+  **Delayed** (no stream: cached quotes, as before) or **Market closed** (the last close).
+- **Tested without the network:** [tests/test_market_stream.py](backend/tests/test_market_stream.py)
+  fakes the Finnhub connection and covers sign-in, symbol permissions, throttling,
+  reconnecting and the fallback.
+
+| Market | Prices |
+| --- | --- |
+| US stocks and ETFs (NYSE, Nasdaq) | Live while the market is open, with `FINNHUB_API_KEY` |
+| Indices strip (ETFs that track each index) | Delayed (Twelve Data, about 5 minutes) |
+| London and other non-US listings | Delayed (Twelve Data) |
+
+**US market hours in UK time:** 14:30 to 21:00, Monday to Friday. For a few weeks each
+March and in late October/early November, the US and UK change their clocks on different
+dates, and the hours are 13:30 to 20:00. Closed on US holidays (Thanksgiving, Christmas
+Day, and others).
 
 Market data may be delayed and is for information only, not financial advice.
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app import crud, schemas
+from app import crud, market_stream, schemas
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User
@@ -112,6 +112,7 @@ def reset_my_data(current_user: User = Depends(get_current_user), db: Session = 
     if not data_reset_enabled():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     crud.reset_user_data(db, current_user)
+    market_stream.symbols_changed()  # the watchlist and trades are gone
     return schemas.MessageOut(detail="All your data was deleted.")
 
 

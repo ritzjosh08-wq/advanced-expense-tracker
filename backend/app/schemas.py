@@ -415,6 +415,9 @@ MarketRange = Literal["1D", "1W", "1M", "6M", "1Y", "5Y"]
 class MarketStatus(BaseModel):
     enabled: bool
     provider: str | None
+    live: bool = False  # US prices are streaming in real time right now
+    live_provider: str | None = None
+    us_market_open: bool = False
 
 
 class Quote(BaseModel):

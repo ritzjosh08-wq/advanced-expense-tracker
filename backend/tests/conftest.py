@@ -1,4 +1,9 @@
 import os
+
+# Tests never open the real Finnhub stream (test_market_stream.py uses a fake one). An empty
+# value, not a missing one, so that load_dotenv() in the app doesn't bring the key back.
+os.environ["FINNHUB_API_KEY"] = ""
+
 from datetime import date
 from decimal import Decimal
 

@@ -16,7 +16,7 @@ function label(time, range, long = false) {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(long || range === '1Y' ? { year: 'numeric' } : {}) })
 }
 
-export default function PriceChart({ points, range, currency, height = 240 }) {
+export default function PriceChart({ points, range, currency, height = 240, streaming = false }) {
   const id = useId().replace(/:/g, '')
   const reducedMotion = useReducedMotion()
   const rows = points.map((p) => ({ time: p.time, close: Number(p.close) }))
@@ -67,7 +67,7 @@ export default function PriceChart({ points, range, currency, height = 240 }) {
             stroke={color}
             strokeWidth={2}
             fill={`url(#${id}-fill)`}
-            isAnimationActive={!reducedMotion}
+            isAnimationActive={!reducedMotion && !streaming}
             animationDuration={500}
             activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
           />

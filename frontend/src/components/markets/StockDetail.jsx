@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { exchangeTime, withLive } from '../../hooks/useLivePrices'
 import {
   formatCompact,
   formatPercent,
@@ -8,6 +9,8 @@ import {
   tone,
   updatedLabel,
 } from '../../utils/market'
+import Flash from './Flash'
+import LiveBadge from './LiveBadge'
 import PriceChart from './PriceChart'
 
 function Stat({ label, children }) {
@@ -19,8 +22,17 @@ function Stat({ label, children }) {
   )
 }
 
-export default function StockDetail({ symbol, name, onQuote, onHistory, watched, onWatch, onTrade, onClose }) {
-  const [quote, setQuote] = useState(null)
+export default function StockDetail({ symbol, name, onQuote, onHistory, watched, onWatch, onTrade, onClose, live }) {
+  const [fetched, setQuote] = useState(null)
+  const tick = live?.prices?.[symbol]
+  const quote = fetched && withLive(fetched, tick)
+  // Live trades, as points to append to the 1D chart (New York time, like Twelve Data's).
+  const [ticks, setTicks] = useState([])
+  const [lastTick, setLastTick] = useState(null)
+  if (tick && tick.time !== lastTick) {
+    setLastTick(tick.time)
+    setTicks([...ticks.slice(-499), { time: exchangeTime(tick.time), close: tick.price }])
+  }
   const [range, setRange] = useState('1M')
   const [chart, setChart] = useState(null) // { range, history } or { range, error }
   const [error, setError] = useState('')
@@ -59,6 +71,12 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
   }
 
   const currency = quote?.currency
+  const points = chart?.history?.points ?? []
+  const lastTime = points.at(-1)?.time
+  const chartPoints =
+    range === '1D' && lastTime
+      ? [...points, ...ticks.filter((t) => t.time > lastTime && t.time.slice(0, 10) === lastTime.slice(0, 10))]
+      : points
 
   return (
     <section className="panel rounded-2xl p-5" aria-label={`${symbol} details`}>
@@ -70,16 +88,24 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
           </h2>
           {quote && (
             <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
-              <span className="font-serif text-3xl text-fg tabular-nums">{formatPrice(quote.price, currency)}</span>
+              <Flash value={quote.price} className="px-1 font-serif text-3xl text-fg tabular-nums">
+                {formatPrice(quote.price, currency)}
+              </Flash>
               <span className={`text-sm tabular-nums ${tone(quote.change)}`}>
                 {formatSigned(quote.change, currency)} ({formatPercent(quote.percent_change)})
               </span>
             </p>
           )}
           {quote && (
-            <p className="mt-1 text-xs text-fg-subtle">
-              {quote.is_market_open ? 'Market open' : 'Market closed'} · {updatedLabel(quote.updated_at)}
-              {quote.stale && ' (delayed)'}
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
+              {tick && live ? (
+                <LiveBadge live={live} />
+              ) : (
+                <>
+                  {quote.is_market_open ? 'Market open' : 'Market closed'} · {updatedLabel(quote.updated_at)}
+                  {quote.stale && ' (delayed)'}
+                </>
+              )}
             </p>
           )}
         </div>
@@ -123,8 +149,8 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
               Try again
             </button>
           </div>
-        ) : chart.history.points.length > 1 ? (
-          <PriceChart points={chart.history.points} range={range} currency={currency} />
+        ) : chartPoints.length > 1 ? (
+          <PriceChart points={chartPoints} range={range} currency={currency} streaming={chartPoints !== points} />
         ) : (
           <p className="py-16 text-center text-sm text-fg-subtle">No data</p>
         )}

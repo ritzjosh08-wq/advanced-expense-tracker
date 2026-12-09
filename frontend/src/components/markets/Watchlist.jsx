@@ -1,7 +1,9 @@
+import { withLive } from '../../hooks/useLivePrices'
 import { formatPercent, formatPrice, formatSigned, tone } from '../../utils/market'
+import Flash from './Flash'
 import Sparkline from './Sparkline'
 
-export default function Watchlist({ items, sparklines, onPick, onRemove }) {
+export default function Watchlist({ items, prices = {}, sparklines, onPick, onRemove }) {
   if (!items) return <p className="py-8 text-center text-sm text-fg-subtle">Loading…</p>
   if (items.length === 0)
     return <p className="py-8 text-center text-sm text-fg-subtle">Your watchlist is empty. Search for a stock to add it.</p>
@@ -23,7 +25,7 @@ export default function Watchlist({ items, sparklines, onPick, onRemove }) {
         </thead>
         <tbody>
           {items.map((item) => {
-            const q = item.quote
+            const q = withLive(item.quote, prices[item.symbol])
             return (
               <tr key={item.symbol} className="border-t border-line">
                 <td className="py-2 pr-3">
@@ -37,8 +39,10 @@ export default function Watchlist({ items, sparklines, onPick, onRemove }) {
                   </button>
                 </td>
                 <td className="py-2 pr-3 text-right text-fg tabular-nums">
-                  {q ? formatPrice(q.price, q.currency) : '—'}
-                  {q?.stale && <span className="ml-1 text-xs text-fg-subtle" title="Delayed">*</span>}
+                  <Flash value={q?.price} className="px-1">
+                    {q ? formatPrice(q.price, q.currency) : '—'}
+                  </Flash>
+                  {q?.stale && !q.live && <span className="ml-1 text-xs text-fg-subtle" title="Delayed">*</span>}
                 </td>
                 <td className={`py-2 pr-3 text-right tabular-nums ${tone(q?.change)}`}>
                   {q ? formatSigned(q.change, q.currency) : '—'}
