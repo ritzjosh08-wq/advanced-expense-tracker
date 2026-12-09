@@ -22,7 +22,7 @@ function Stat({ label, children }) {
   )
 }
 
-export default function StockDetail({ symbol, name, onQuote, onHistory, watched, onWatch, onTrade, onClose, live }) {
+export default function StockDetail({ symbol, name, onQuote, onHistory, watched, onWatch, onTrade, onClose, live, charts = true }) {
   const [fetched, setQuote] = useState(null)
   const tick = live?.prices?.[symbol]
   const quote = fetched && withLive(fetched, tick)
@@ -50,6 +50,7 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
   }, [symbol, onQuote])
 
   useEffect(() => {
+    if (!charts) return undefined
     let cancelled = false
     onHistory(symbol, range)
       .then((history) => !cancelled && setChart({ range, history }))
@@ -57,7 +58,7 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
     return () => {
       cancelled = true
     }
-  }, [symbol, range, attempt, onHistory])
+  }, [symbol, range, attempt, onHistory, charts])
 
   async function watch() {
     setBusy(true)
@@ -124,37 +125,41 @@ export default function StockDetail({ symbol, name, onQuote, onHistory, watched,
 
       {error && <p className="notice-negative mt-4">{error}</p>}
 
-      <div className="mt-4 flex gap-1" role="group" aria-label="Chart range">
-        {RANGES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            aria-pressed={range === r}
-            onClick={() => setRange(r)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium tabular-nums ${
-              range === r ? 'bg-surface-3 text-fg' : 'text-fg-subtle hover:text-fg'
-            }`}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
-      <div className="mt-2">
-        {chart?.range !== range ? (
-          <p className="py-16 text-center text-sm text-fg-subtle">Loading…</p>
-        ) : chart.error ? (
-          <div className="py-14 text-center text-sm text-fg-subtle">
-            <p>{chart.error}</p>
-            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-secondary mt-3 text-sm">
-              Try again
-            </button>
+      {charts && (
+        <>
+          <div className="mt-4 flex gap-1" role="group" aria-label="Chart range">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={range === r}
+                onClick={() => setRange(r)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium tabular-nums ${
+                  range === r ? 'bg-surface-3 text-fg' : 'text-fg-subtle hover:text-fg'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
           </div>
-        ) : chartPoints.length > 1 ? (
-          <PriceChart points={chartPoints} range={range} currency={currency} streaming={chartPoints !== points} />
-        ) : (
-          <p className="py-16 text-center text-sm text-fg-subtle">No data</p>
-        )}
-      </div>
+          <div className="mt-2">
+            {chart?.range !== range ? (
+              <p className="py-16 text-center text-sm text-fg-subtle">Loading…</p>
+            ) : chart.error ? (
+              <div className="py-14 text-center text-sm text-fg-subtle">
+                <p>{chart.error}</p>
+                <button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-secondary mt-3 text-sm">
+                  Try again
+                </button>
+              </div>
+            ) : chartPoints.length > 1 ? (
+              <PriceChart points={chartPoints} range={range} currency={currency} streaming={chartPoints !== points} />
+            ) : (
+              <p className="py-16 text-center text-sm text-fg-subtle">No data</p>
+            )}
+          </div>
+        </>
+      )}
 
       {quote && (
         <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">

@@ -32,6 +32,8 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
   const enabled = status?.enabled
   // Watchlist prices come from Twelve Data, or from the live US stream when only that is on.
   const pricesOn = Boolean(enabled || status?.live)
+  // Price history (charts, sparklines): not on every provider (Finnhub's free plan has none).
+  const charts = Boolean(enabled && status?.charts !== false)
 
   // Real-time US prices for everything on screen here (only while this panel is open).
   const streamed = useMemo(
@@ -75,7 +77,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
 
   // Sparklines: one month of daily closes per symbol, fetched once (the server caches them).
   useEffect(() => {
-    if (!watchlist || !enabled) return
+    if (!watchlist || !charts) return
     for (const item of watchlist) {
       if (requested.current.has(item.symbol)) continue
       requested.current.add(item.symbol)
@@ -84,7 +86,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
         .then((h) => setSparklines((s) => ({ ...s, [item.symbol]: h.points })))
         .catch(() => requested.current.delete(item.symbol)) // try again on the next poll
     }
-  }, [watchlist, token, enabled])
+  }, [watchlist, token, charts])
 
   const onSearch = useCallback((q) => api.marketSearch(token, q), [token])
   const onQuote = useCallback((symbol) => api.marketQuote(token, symbol), [token])
@@ -155,6 +157,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
           onHistory={onHistory}
           watched={watchlist?.some((i) => i.symbol === selected.symbol)}
           live={live}
+          charts={charts}
           onWatch={watch}
           onTrade={(symbol, quote) => setTradeForm(tradeDraft(symbol, quote, selected.name))}
           onClose={() => setSelected(null)}
@@ -191,7 +194,7 @@ export default function MarketsPanel({ token, onPortfolioChange }) {
             <Watchlist
               items={watchlist}
               prices={live.prices}
-              sparklines={sparklines}
+              sparklines={charts ? sparklines : null}
               onPick={setSelected}
               onRemove={unwatch}
             />

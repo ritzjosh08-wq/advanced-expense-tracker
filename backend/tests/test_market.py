@@ -409,3 +409,101 @@ def test_twelve_data_pence_become_pounds(monkeypatch):
     found = twelve_data(monkeypatch, handler).quotes(["VOD:LSE"])["VOD:LSE"]
     assert (found["currency"], Decimal(found["price"]), Decimal(found["change"])) == ("GBP", Decimal("70.5"), Decimal("-0.25"))
     assert found["percent_change"] == "-0.35"
+
+
+# ---------- Finnhub (used when there is no Twelve Data key) ----------
+
+
+def finnhub(monkeypatch, handler):
+    monkeypatch.setattr(market_data, "http_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
+    return market_data.Finnhub("test-key")
+
+
+FINNHUB_QUOTE = {"c": 261.74, "d": 2.29, "dp": 0.8826, "h": 263.31, "l": 260.68, "o": 261.07,
+                 "pc": 259.45, "t": 1765300000}
+
+
+def test_finnhub_is_used_without_a_twelve_data_key(monkeypatch):
+    monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
+    monkeypatch.setenv("FINNHUB_API_KEY", "fh-key")
+    provider = market_data.get_provider()
+    assert isinstance(provider, market_data.Finnhub) and not market_data.has_charts(provider)
+    monkeypatch.setenv("TWELVE_DATA_API_KEY", "td-key")  # Twelve Data wins: it has charts
+    assert isinstance(market_data.get_provider(), market_data.TwelveData)
+    assert market_data.has_charts(market_data.get_provider())
+
+
+def test_finnhub_quote_with_profile(monkeypatch):
+    def handler(request):
+        assert request.url.params["token"] == "test-key"
+        if request.url.path.endswith("/stock/profile2"):
+            return httpx.Response(200, json={"name": "Apple Inc", "exchange": "NASDAQ NMS - GLOBAL MARKET",
+                                             "currency": "USD", "marketCapitalization": 3900000.5})
+        assert request.url.path.endswith("/quote")
+        return httpx.Response(200, json=FINNHUB_QUOTE)
+
+    quote = finnhub(monkeypatch, handler).quotes(["AAPL"])["AAPL"]
+    assert (quote["name"], quote["price"], quote["change"], quote["previous_close"]) == (
+        "Apple Inc", "261.74", "2.29", "259.45")
+    assert Decimal(quote["market_cap"]) == Decimal("3900000500000")
+    assert quote["as_of"].startswith("2025-12-09")
+
+
+def test_finnhub_many_quotes_skip_profiles_and_non_us(monkeypatch):
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        if request.url.params["symbol"] == "NOPE":
+            return httpx.Response(200, json={"c": 0, "d": None, "dp": None, "h": 0, "l": 0, "o": 0, "pc": 0, "t": 0})
+        return httpx.Response(200, json=FINNHUB_QUOTE)
+
+    found = finnhub(monkeypatch, handler).quotes(["AAPL", "NOPE", "VOD:LSE"])
+    assert found["AAPL"]["price"] == "261.74" and found["AAPL"]["name"] is None
+    assert found["NOPE"] is None and found["VOD:LSE"] is None  # unknown; free plan is US only
+    assert all(p.endswith("/quote") for p in paths) and len(paths) == 2
+
+
+def test_finnhub_search_keeps_us_stocks_and_etfs(monkeypatch):
+    def handler(request):
+        assert request.url.params["q"] == "apple" and request.url.params["exchange"] == "US"
+        return httpx.Response(200, json={"count": 3, "result": [
+            {"description": "APPLE INC", "displaySymbol": "AAPL", "symbol": "AAPL", "type": "Common Stock"},
+            {"description": "APPLE INC - WARRANT", "displaySymbol": "AAPL.WS", "symbol": "AAPL.WS", "type": "Warrant"},
+            {"description": "SPDR S&P 500", "displaySymbol": "SPY", "symbol": "SPY", "type": "ETP"},
+        ]})
+
+    found = finnhub(monkeypatch, handler).search("apple")
+    assert [(r["symbol"], r["name"]) for r in found] == [("AAPL", "Apple Inc"), ("SPY", "Spdr S&P 500")]
+
+
+@pytest.mark.parametrize("status_code", [401, 403, 429, 500])
+def test_finnhub_failures_are_provider_errors(monkeypatch, status_code):
+    provider = finnhub(monkeypatch, lambda r: httpx.Response(status_code, json={"error": "no"}))
+    with pytest.raises(market_data.ProviderError):
+        provider.quotes(["AAPL"])
+
+
+def test_with_finnhub_quotes_and_search_work_but_charts_are_off(client, monkeypatch):
+    monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
+    monkeypatch.setenv("FINNHUB_API_KEY", "fh-key")
+    monkeypatch.setattr(market_data, "finnhub_budget", market_data.Budget(per_minute=50, per_day=500))
+
+    def handler(request):
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, json={"result": [
+                {"description": "APPLE INC", "symbol": "AAPL", "type": "Common Stock"}]})
+        if request.url.path.endswith("/stock/profile2"):
+            return httpx.Response(200, json={"name": "Apple Inc", "currency": "USD"})
+        return httpx.Response(200, json=FINNHUB_QUOTE)
+
+    monkeypatch.setattr(market_data, "http_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
+    status = client.get("/market/status").json()
+    assert (status["enabled"], status["provider"], status["charts"]) == (True, "Finnhub", False)
+    assert client.get("/market/search", params={"q": "apple"}).json()[0]["symbol"] == "AAPL"
+    assert client.get("/market/quote/AAPL").json()["price"] == "261.74"
+    indices = client.get("/market/indices").json()
+    assert all(i["quote"]["price"] == "261.74" for i in indices)
+    history = client.get("/market/history/AAPL", params={"range": "1M"})
+    assert history.status_code == 503 and "charts" in history.json()["detail"]
+    market_data.wait_for_refreshes()

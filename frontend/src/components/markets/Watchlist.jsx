@@ -17,7 +17,7 @@ export default function Watchlist({ items, prices = {}, sparklines, onPick, onRe
             <th className="py-2 pr-3 text-right font-normal">Last</th>
             <th className="py-2 pr-3 text-right font-normal">Change</th>
             <th className="py-2 pr-3 text-right font-normal">%</th>
-            <th className="hidden py-2 pr-3 font-normal sm:table-cell">1M</th>
+            {sparklines && <th className="hidden py-2 pr-3 font-normal sm:table-cell">1M</th>}
             <th className="py-2 font-normal">
               <span className="sr-only">Remove</span>
             </th>
@@ -50,9 +50,11 @@ export default function Watchlist({ items, prices = {}, sparklines, onPick, onRe
                 <td className={`py-2 pr-3 text-right tabular-nums ${tone(q?.percent_change)}`}>
                   {q ? formatPercent(q.percent_change) : '—'}
                 </td>
-                <td className="hidden py-2 pr-3 sm:table-cell">
-                  <Sparkline points={sparklines[item.symbol]} label={`${item.symbol}, last month`} />
-                </td>
+                {sparklines && (
+                  <td className="hidden py-2 pr-3 sm:table-cell">
+                    <Sparkline points={sparklines[item.symbol]} label={`${item.symbol}, last month`} />
+                  </td>
+                )}
                 <td className="py-2 text-right">
                   <button
                     type="button"

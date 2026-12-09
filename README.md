@@ -75,7 +75,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
   profit, today's change and allocation, totalled in your base currency. A Net worth card on
   the Overview shows the investments' value. US stock prices update in real time (Finnhub
   WebSocket) with a green/red flash; other prices come from Twelve Data (free keys, see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 321 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 330 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -241,7 +241,7 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
 | `TWELVE_DATA_API_KEY` | backend | Optional: live market data (quotes, charts, search). Without it, trades and holdings still work at your own trade prices |
 | `MARKET_QUOTE_TTL`, `MARKET_REQUESTS_PER_MINUTE`, `MARKET_REQUESTS_PER_DAY`, `MARKET_RESERVED_PER_MINUTE` | backend | Optional: seconds a quote stays fresh (300) and the provider's request limits (8, 800; 3 kept for clicks) |
-| `FINNHUB_API_KEY` | backend | Optional: real-time US stock prices over Finnhub's WebSocket (see "Live US prices"). Without it, prices are Twelve Data's delayed quotes |
+| `FINNHUB_API_KEY` | backend | Optional: real-time US stock prices over Finnhub's WebSocket (see "Live US prices"); without a Twelve Data key it also gives quotes, search and indices (no charts) |
 | `MARKET_FETCH_TIMEOUT` | backend | Optional: seconds to wait for the market data provider (default 6) |
 | `SLOW_REQUEST_MS` | backend | Optional: requests at least this slow are logged with their database time (default 500) |
 | `RESULT_CACHE_SIZE` | backend | Optional: how many cached results (forecasts, stats, lists) to keep in memory (default 2000) |
@@ -410,8 +410,10 @@ If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_
 ## How markets work
 
 - **One provider interface** ([market_data.py](backend/app/market_data.py)): quotes, price
-  history and symbol search. Twelve Data is the implementation; another provider only has to
-  offer the same three methods. The key stays on the server (`TWELVE_DATA_API_KEY`).
+  history and symbol search. Twelve Data is used when `TWELVE_DATA_API_KEY` is set. Without
+  it, Finnhub (`FINNHUB_API_KEY`, the same key as the live stream) gives quotes, search and
+  the indices strip, but no charts: its free plan has no price history, so the chart and the
+  watchlist sparklines are hidden. Keys stay on the server.
 - **Cache first:** every answer is stored in `market_cache` (quotes 5 minutes, charts 5 minutes
   to a day depending on the range, searches a day). A per-minute and per-day request budget
   matches the free plan (8 a minute, 800 a day); background loads leave 3 a minute free so a

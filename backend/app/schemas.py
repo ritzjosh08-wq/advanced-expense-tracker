@@ -418,6 +418,7 @@ class MarketStatus(BaseModel):
     live: bool = False  # US prices are streaming in real time right now
     live_provider: str | None = None
     us_market_open: bool = False
+    charts: bool = False  # price history is available (not on Finnhub's free plan)
 
 
 class Quote(BaseModel):

@@ -201,14 +201,109 @@ class TwelveData:
         return found[:10]
 
 
+class Finnhub:
+    """https://finnhub.io/docs/api - used when there is no Twelve Data key. The free plan has
+    US quotes, company profiles and symbol search, but no price history (charts)."""
+
+    name = "Finnhub"
+    BASE = "https://finnhub.io/api/v1"
+    has_history = False
+    TYPES = {"Common Stock", "ETP", "ADR"}
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    def _get(self, path: str, params: dict) -> dict:
+        try:
+            with http_client() as client:
+                response = client.get(f"{self.BASE}{path}", params={**params, "token": self.api_key})
+            data = response.json() if response.content else {}
+        except (httpx.HTTPError, ValueError):
+            raise ProviderError("unreachable") from None
+        if response.status_code == 429:
+            raise ProviderError("rate limited")
+        if response.status_code >= 400:
+            raise ProviderError(f"HTTP {response.status_code}")
+        return data if isinstance(data, dict) else {}
+
+    def _quote(self, symbol: str, profile: dict) -> dict | None:
+        from app.market_stream import us_market_open
+
+        data = self._get("/quote", {"symbol": symbol})
+        if not data.get("c") and not data.get("pc"):
+            return None  # Finnhub answers zeros for a symbol it doesn't know
+        cap = _dec(profile.get("marketCapitalization"))
+        return {
+            "symbol": symbol,
+            "name": profile.get("name"),
+            "exchange": profile.get("exchange"),
+            "currency": (profile.get("currency") or "USD").upper(),
+            "price": _dec(data.get("c")),
+            "change": _dec(data.get("d")),
+            "percent_change": _dec(data.get("dp")),
+            "open": _dec(data.get("o")),
+            "high": _dec(data.get("h")),
+            "low": _dec(data.get("l")),
+            "previous_close": _dec(data.get("pc")),
+            "volume": None,  # not part of Finnhub's quote
+            "market_cap": str(Decimal(cap) * 1_000_000) if cap else None,  # given in millions
+            "is_market_open": us_market_open(),
+            "as_of": datetime.fromtimestamp(data["t"], UTC).isoformat() if data.get("t") else None,
+        }
+
+    def quotes(self, symbols: list[str]) -> dict[str, dict | None]:
+        from app.market_stream import is_us_symbol
+
+        result: dict[str, dict | None] = {}
+        for symbol in symbols:
+            if not is_us_symbol(symbol):
+                result[symbol] = None  # the free plan is US only
+                continue
+            # One symbol is a stock page: worth a second call for the name and market cap.
+            profile = self._get("/stock/profile2", {"symbol": symbol}) if len(symbols) == 1 else {}
+            result[symbol] = self._quote(symbol, profile)
+        return result
+
+    def history(self, symbol: str, range_: str) -> list[dict]:
+        raise MarketError("Price charts aren't available on this site.")
+
+    def search(self, query: str) -> list[dict]:
+        from app.market_stream import is_us_symbol
+
+        data = self._get("/search", {"q": query, "exchange": "US"})
+        found = []
+        for item in data.get("result") or []:
+            symbol = (item.get("symbol") or "").upper()
+            if item.get("type") not in self.TYPES or not is_us_symbol(symbol):
+                continue
+            found.append({
+                "symbol": symbol,
+                "name": (item.get("description") or symbol).title(),
+                "exchange": "US",
+                "country": "United States",
+                "currency": "USD",
+                "type": item.get("type"),
+            })
+        return found[:10]
+
+
 def http_client() -> httpx.Client:
     """Replaced in tests; no request ever leaves the machine there."""
     return httpx.Client(timeout=float(os.getenv("MARKET_FETCH_TIMEOUT") or 6))
 
 
 def get_provider() -> MarketDataProvider | None:
-    key = os.getenv("TWELVE_DATA_API_KEY")
-    return TwelveData(key) if key else None
+    """Twelve Data when its key is set (everything, charts included); otherwise Finnhub, with
+    the key the live stream uses (quotes, search and indices, no charts); otherwise none."""
+    if key := os.getenv("TWELVE_DATA_API_KEY"):
+        return TwelveData(key)
+    if key := os.getenv("FINNHUB_API_KEY", "").strip():
+        return Finnhub(key)
+    return None
+
+
+def has_charts(provider: MarketDataProvider | None) -> bool:
+    return provider is not None and getattr(provider, "has_history", True)
 
 
 def enabled() -> bool:
@@ -245,6 +340,12 @@ class Budget:
 
 budget = Budget(int(os.getenv("MARKET_REQUESTS_PER_MINUTE") or 8),
                 int(os.getenv("MARKET_REQUESTS_PER_DAY") or 800))
+# Finnhub's free plan allows 60 a minute; 10 are left for the live stream's previous closes.
+finnhub_budget = Budget(50, 50 * 60 * 24)
+
+
+def _budget(provider) -> Budget:
+    return finnhub_budget if isinstance(provider, Finnhub) else budget
 
 
 # ---------- Cache ----------
@@ -335,7 +436,7 @@ def check_symbol(symbol: str) -> str:
 def _fetch_quotes(db: Session, provider: MarketDataProvider, symbols: list[str],
                   background: bool) -> tuple[dict[str, MarketCache], set[str]]:
     """Ask the provider (within the request budget); save what comes back."""
-    granted = budget.take(len(symbols), background) if symbols else 0
+    granted = _budget(provider).take(len(symbols), background) if symbols else 0
     if not granted:
         return {}, set()
     try:
@@ -386,11 +487,13 @@ def history(db: Session, symbol: str, range_: str, background: bool = False) -> 
     if range_ not in RANGES:
         raise MarketError(f"range must be one of {', '.join(RANGES)}.")
     provider = _provider()
+    if not has_charts(provider):
+        raise MarketError("Price charts aren't available on this site.")
     key = f"history:{symbol}:{range_}"
     entry = _cached(db, key)
 
     def fetch(session: Session, background: bool) -> MarketCache | None:
-        if not budget.take(1, background):
+        if not _budget(provider).take(1, background):
             return None
         try:
             return _save(session, key, provider.history(symbol, range_))
@@ -413,7 +516,7 @@ def search(db: Session, query: str) -> list[dict]:
     entry = _cached(db, key)
 
     def fetch(session: Session, background: bool) -> MarketCache | None:
-        if not budget.take(1, background):
+        if not _budget(provider).take(1, background):
             return None
         try:
             return _save(session, key, provider.search(query.strip()))

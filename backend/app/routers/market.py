@@ -31,6 +31,7 @@ def market_status(_: User = Depends(get_current_user)):
         "live": stream is not None and stream.connected,
         "live_provider": stream.name if stream is not None else None,
         "us_market_open": market_stream.us_market_open(),
+        "charts": market_data.has_charts(provider),
     }
 
 
