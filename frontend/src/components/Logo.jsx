@@ -10,15 +10,15 @@ export function LogoMark({ size = 40, className = '' }) {
       role="img"
       aria-label="Expense Tracker logo"
     >
-      <rect width="48" height="48" rx="11" fill="#3A2E27" />
+      <rect width="48" height="48" rx="11" fill="#2E231C" />
       <path
         d="M13 9.5h22a1.5 1.5 0 0 1 1.5 1.5v27.2l-3.25-2.2-3.25 2.2-3.25-2.2-3.25 2.2-3.25-2.2-3.25 2.2-3.25-2.2-3.25 2.2V11A1.5 1.5 0 0 1 13 9.5Z"
-        fill="#EDE3D7"
+        fill="#F1E6D8"
       />
-      <rect x="16" y="26" width="4" height="6" rx="1" fill="#C9A06B" />
-      <rect x="22" y="21" width="4" height="11" rx="1" fill="#C9A06B" />
-      <rect x="28" y="15" width="4" height="17" rx="1" fill="#3A2E27" />
-      <rect x="16" y="15" width="9" height="2" rx="1" fill="#AD9B8E" />
+      <rect x="16" y="26" width="4" height="6" rx="1" fill="#D08A4A" />
+      <rect x="22" y="21" width="4" height="11" rx="1" fill="#D08A4A" />
+      <rect x="28" y="15" width="4" height="17" rx="1" fill="#2E231C" />
+      <rect x="16" y="15" width="9" height="2" rx="1" fill="#A8927F" />
     </svg>
   )
 }

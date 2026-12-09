@@ -1,42 +1,73 @@
-import { useState } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
-function currentTheme() {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+const OPTIONS = [
+  { id: 'light', label: 'Light', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'system', label: 'System', Icon: Monitor },
+]
+const lightQuery = () => window.matchMedia('(prefers-color-scheme: light)')
+
+function savedChoice() {
+  try {
+    const choice = localStorage.getItem('theme')
+    return OPTIONS.some((o) => o.id === choice) ? choice : 'system'
+  } catch {
+    return 'system'
+  }
 }
 
-// Switches between the dark (charcoal) and light (cream) themes and remembers the choice.
-export default function ThemeToggle({ className = '' }) {
-  const [theme, setTheme] = useState(currentTheme)
-  const next = theme === 'dark' ? 'light' : 'dark'
+// Sets the .dark / .light class on <html> (index.html does the same before first paint).
+function apply(choice) {
+  const dark = choice === 'dark' || (choice === 'system' && !lightQuery().matches)
+  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.classList.toggle('light', !dark)
+}
 
-  function toggle() {
-    document.documentElement.dataset.theme = next
+// Light / Dark / System, remembered on this device. System follows the device setting live.
+export default function ThemeToggle({ className = '' }) {
+  const [choice, setChoice] = useState(savedChoice)
+
+  useEffect(() => {
+    apply(choice)
+    if (choice !== 'system') return
+    const query = lightQuery()
+    const follow = () => apply('system')
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [choice])
+
+  function choose(id) {
     try {
-      localStorage.setItem('theme', next)
+      localStorage.setItem('theme', id)
     } catch {
       // Private mode: the choice lasts for this visit only.
     }
-    setTheme(next)
+    setChoice(id)
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={`Switch to ${next} theme`}
-      title={`Switch to ${next} theme`}
-      className={`flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong text-fg-muted hover:bg-surface-2 hover:text-fg ${className}`}
+    <div
+      role="radiogroup"
+      aria-label="Theme"
+      className={`flex rounded-lg border border-line-strong p-0.5 ${className}`}
     >
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-        {theme === 'dark' ? (
-          <>
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-          </>
-        ) : (
-          <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-        )}
-      </svg>
-    </button>
+      {OPTIONS.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={choice === id}
+          aria-label={label}
+          title={label}
+          onClick={() => choose(id)}
+          className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+            choice === id ? 'bg-accent text-accent-ink' : 'text-fg-subtle hover:text-fg'
+          }`}
+        >
+          <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   )
 }

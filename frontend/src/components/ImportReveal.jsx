@@ -7,7 +7,11 @@ import { formatMoney } from '../utils/format'
 import { useReducedMotion } from '../utils/useReducedMotion'
 
 // Copper and gold flecks (canvas-confetti needs real colours, not CSS variables).
-const CONFETTI = ['#c9a06b', '#d9b583', '#b5622a', '#ede3d7']
+// Confetti takes the current theme's colours (canvas-confetti needs real hex values).
+function confettiColors() {
+  const style = getComputedStyle(document.documentElement)
+  return ['--accent', '--accent-strong', '--series-1', '--fg'].map((v) => style.getPropertyValue(v).trim())
+}
 
 const SOUND_KEY = 'expense-tracker-reveal-sound'
 
@@ -92,7 +96,7 @@ export default function ImportReveal({ result, colors, onClose }) {
     at(end + REVEAL_TIMING.confettiAfterLastCard, () => {
       setFinished(true)
       const burst = confetti.create(canvasRef.current, { resize: true })
-      burst({ particleCount: 60, spread: 70, origin: { y: 0.35 }, colors: CONFETTI, scalar: 0.8 })
+      burst({ particleCount: 60, spread: 70, origin: { y: 0.35 }, colors: confettiColors(), scalar: 0.8 })
     })
     return () => {
       counting.stop()

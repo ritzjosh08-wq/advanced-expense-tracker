@@ -105,7 +105,7 @@ export function LineChart({ months, projection, height = 220 }) {
               tickFormatter={(month) => formatMonth(month)}
               tick={TICK}
               tickLine={false}
-              axisLine={{ stroke: 'rgb(255 255 255 / 0.18)' }}
+              axisLine={{ stroke: 'var(--line-strong)' }}
               // Every month in the large chart; every other month in the small card.
               interval={height >= 300 || rows.length <= 6 ? 0 : 1}
             />
