@@ -185,6 +185,9 @@ export const api = {
   deleteTrade: (token, id) => request(`/market/trades/${id}`, { method: 'DELETE', token }),
   portfolio: (token) => request('/market/portfolio', { token }),
 
+  // TEMPORARY (testing): deletes all of the user's data. Needs ALLOW_DATA_RESET=true on the API.
+  resetMyData: (token) => request('/auth/me/data', { method: 'DELETE', token }),
+
   // Downloads the filtered expenses as a CSV file via a temporary object URL.
   exportCsv: async (token, filters) => {
     const response = await fetch(`${API_URL}${withQuery('/expenses/export', filters)}`, {

@@ -102,6 +102,19 @@ def reset_email(user: User, link: str) -> tuple[str, str]:
     return text, html
 
 
+# TEMPORARY (testing): wipe all of the logged-in user's data. Off unless ALLOW_DATA_RESET=true.
+def data_reset_enabled() -> bool:
+    return os.getenv("ALLOW_DATA_RESET", "").lower() == "true"
+
+
+@router.delete("/me/data", response_model=schemas.MessageOut)
+def reset_my_data(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not data_reset_enabled():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    crud.reset_user_data(db, current_user)
+    return schemas.MessageOut(detail="All your data was deleted.")
+
+
 @router.post("/forgot-password", response_model=schemas.MessageOut, status_code=status.HTTP_202_ACCEPTED)
 def forgot_password(
     data: schemas.ForgotPasswordIn,

@@ -39,6 +39,9 @@ const PersonaDetail = named(loadDetails, 'PersonaDetail')
 const SavingsDetail = named(loadDetails, 'SavingsDetail')
 
 const panelFallback = <CardSkeleton lines={4} />
+
+// TEMPORARY (testing): shows the Reset data button. Set VITE_ENABLE_DATA_RESET=true in frontend/.env
+const DATA_RESET_ENABLED = import.meta.env.VITE_ENABLE_DATA_RESET === 'true'
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'expenses', label: 'Expenses' },
@@ -230,6 +233,18 @@ export default function DashboardPage() {
     </>
   )
 
+  // TEMPORARY (testing): wipe every expense, budget, trade, watchlist item and bank link.
+  async function handleResetData() {
+    const answer = window.prompt('Testing only. Type DELETE to remove ALL your data:')
+    if (answer !== 'DELETE') return
+    try {
+      await api.resetMyData(token)
+      window.location.reload()
+    } catch (err) {
+      window.alert(err.status === 404 ? 'Data reset is switched off on the server.' : err.message)
+    }
+  }
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/95">
@@ -258,6 +273,16 @@ export default function DashboardPage() {
               />
             </label>
             <ThemeToggle />
+            {DATA_RESET_ENABLED && (
+              <button
+                type="button"
+                onClick={handleResetData}
+                className="rounded-lg border border-negative/50 px-3 py-1 text-sm text-negative hover:bg-negative/10"
+                title="Testing only: delete all your data"
+              >
+                Reset data
+              </button>
+            )}
             <button
               onClick={logout}
               className="rounded-lg border border-line-strong px-3 py-1 text-sm hover:bg-surface-2"

@@ -26,6 +26,7 @@
   --negative: #e08b7c; /* muted brick */
   --warning: #d8ae5c;
   --grid: rgb(241 230 216 / 0.08);
+  --emoji-tile: #d6c3ad; /* latte: lets dark emoji stand out on dark surfaces */
   --shadow: 0 1px 0 rgb(255 240 225 / 0.03) inset, 0 12px 32px -18px rgb(0 0 0 / 0.55);
   /* Chart series: validated for colour-blind separation on --surface (dataviz checks). */
   --series-1: #d07e3f;
@@ -57,6 +58,7 @@
   --negative: #a63c2c;
   --warning: #7d5a0c;
   --grid: rgb(43 29 20 / 0.09);
+  --emoji-tile: #fffaf3;
   --shadow: 0 1px 2px rgb(60 40 25 / 0.06), 0 10px 28px -18px rgb(60 40 25 / 0.25);
   --series-1: #b5622a;
   --series-2: #2f6fb3;

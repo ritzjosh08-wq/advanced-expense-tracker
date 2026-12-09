@@ -5,16 +5,38 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import Select, extract, func, select
+from sqlalchemy import Select, delete, extract, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import exchange, importer, ml, schemas
 from app.currencies import check_places, quantum, round_money
-from app.models import Budget, Category, CategoryIcon, Expense, PasswordResetToken, User
+from app.models import (
+    BankConnection,
+    Budget,
+    Category,
+    CategoryIcon,
+    Expense,
+    PasswordResetToken,
+    Trade,
+    User,
+    WatchlistItem,
+)
 from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
 
 
 # ---------- Users ----------
+
+
+def reset_user_data(db: Session, user: User) -> None:
+    """TEMPORARY (testing): delete everything the user has created, but keep the account.
+
+    Only reachable when ALLOW_DATA_RESET=true. Remove before going live for real.
+    """
+    for model in (Expense, Budget, Trade, WatchlistItem, CategoryIcon, BankConnection):
+        db.execute(delete(model).where(model.user_id == user.id))
+    # Bulk deletes skip the cache hook, so move the user's data version on by hand.
+    db.execute(update(User).where(User.id == user.id).values(data_version=User.data_version + 1))
+    db.commit()
 
 
 def get_user_by_email(db: Session, email: str) -> User | None:
