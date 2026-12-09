@@ -431,6 +431,50 @@ If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_
 
 Market data may be delayed and is for information only, not financial advice.
 
+## How it stays fast
+
+Measured on the live site (Render free plan, Neon) with the demo account and a warm server,
+before and after the speed work:
+
+| | Before | After |
+|---|---|---|
+| Login (demo) | 100–1,360 ms | 85–145 ms (one Argon2 check per login) |
+| First content after login | ~3.9 s (a "Loading…" line until every request finished) | ~0.1 s (header, tabs and skeletons) |
+| Dashboard data ready after login | ~3.9 s (14 parallel requests, gated by the slowest) | ~0.3 s (one request, prefetched during login); ~1.4 s the first time after a deploy |
+| Slowest API call | `/ml/anomalies` 2,100 ms on every load | 134 ms (cached until your data changes) |
+| All dashboard API calls in parallel | 3,560 ms | 310 ms |
+| `/dashboard` response on the wire | 14 responses, 50 KB uncompressed for the list alone | 6.6 KB (gzip) |
+| JavaScript before the login page works | 89 KB gzipped | 98 KB (adds TanStack Query) |
+| Dashboard's own JavaScript | 145 KB gzipped (charts included) | 13 KB; charts, Markets, import, assistant and detail views load when shown |
+
+- **Measure first:** every response has a `Server-Timing` header (app time, database time and
+  query count; visible in the browser's Network tab) and requests over `SLOW_REQUEST_MS` are
+  logged ([timing.py](backend/app/timing.py)).
+- **One request:** `GET /dashboard` returns the list, stats, budgets, forecast and savings
+  together; the slower model results (anomalies, persona) and market data load on their own
+  and never hold the page up.
+- **Results cache** ([cache.py](backend/app/cache.py), [results.py](backend/app/results.py)):
+  forecasts, anomalies, persona, savings, stats and lists are kept per user. Each user has a
+  `data_version` that goes up in the same transaction as any change to their expenses,
+  budgets, income or base currency, so a cached answer is never out of date.
+- **Database:** an index on `(user_id, expense_date)` and on `category_id`; connections are
+  checked and recycled before Neon closes them; every endpoint runs 1–4 queries.
+- **Frontend:** TanStack Query shows cached data at once and refreshes in the background, and
+  sends identical requests only once; the signed-in user is kept in `localStorage`, so a
+  reload renders immediately while `/auth/me` checks it.
+
+**Cold starts.** The free Render plan stops the API after 15 idle minutes; the next visit
+waits about a minute while it starts, and the app says "Waking up the server…" meanwhile.
+Two ways to avoid the wait:
+
+- *Keep-alive ping* (free): a scheduled job (e.g. cron-job.org or UptimeRobot) calls
+  `GET /` every 10–14 minutes. The API then runs around the clock, using about 744 of the
+  750 free instance hours a month, so it must be the only free service doing so. Neon's
+  free database also sleeps after 5 idle minutes, which adds about a second to the first
+  query after a pause.
+- *Paid instance* (about $7 a month for Render Starter): never sleeps, no ping needed, and
+  more memory for the models. The simplest option if the site is shared with recruiters.
+
 ## How currencies work
 
 - **What is stored:** each expense keeps what you actually paid (`original_amount` and
