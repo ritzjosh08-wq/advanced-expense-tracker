@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -30,6 +31,20 @@ class CategoryOut(BaseModel):
 
     id: int
     name: str
+
+
+def _check_icon(value: str) -> str:
+    """An emoji (a few characters, no letters, digits or markup) or "lucide:<icon-name>"."""
+    value = value.strip()
+    if re.fullmatch(r"lucide:[a-z0-9]+(-[a-z0-9]+)*", value) and len(value) <= 48:
+        return value
+    if 1 <= len(value) <= 16 and all(ord(ch) > 0x7F for ch in value):
+        return value
+    raise ValueError("Use an emoji or one of the offered icons")
+
+
+class CategoryIconIn(BaseModel):
+    icon: Annotated[str, AfterValidator(_check_icon)] | None  # null goes back to the default
 
 
 class ExpenseCreate(BaseModel):

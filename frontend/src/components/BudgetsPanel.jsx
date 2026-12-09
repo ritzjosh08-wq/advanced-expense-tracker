@@ -1,3 +1,4 @@
+import CategoryIconPicker from './CategoryIconPicker'
 import { useState } from 'react'
 import { currencySymbol, formatMoney, formatMonth } from '../utils/format'
 
@@ -108,7 +109,10 @@ export default function BudgetsPanel({ report, month, onMonthChange, categories,
               return (
                 <li key={row.budget_id} className="py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-medium text-fg">{row.category}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <CategoryIconPicker name={row.category} />
+                      <span className="truncate font-medium text-fg">{row.category}</span>
+                    </span>
                     <span className={`text-sm font-medium ${style.text}`}>
                       <span aria-hidden="true">{style.icon} </span>
                       {style.label}

@@ -1,3 +1,4 @@
+import { CategoryIcon } from './CategoryBadge'
 import { useEffect, useState } from 'react'
 import { formatDate, formatMoney, todayISO } from '../utils/format'
 import { decimalsOf, useCurrencies } from '../utils/currencies'
@@ -136,13 +137,18 @@ export default function ExpenseForm({
 
         <label className="block">
           <span className="text-sm text-fg-muted">Category</span>
-          <input
-            list="category-options"
-            required
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className={inputClass}
-          />
+          <span className="relative block">
+            {category.trim() && (
+              <CategoryIcon name={category} size="xs" className="absolute top-1/2 left-2.5 mt-0.5 -translate-y-1/2" />
+            )}
+            <input
+              list="category-options"
+              required
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              className={`${inputClass} ${category.trim() ? 'pl-9' : ''}`}
+            />
+          </span>
           <datalist id="category-options">
             {categories.map((c) => (
               <option key={c.id} value={c.name} />

@@ -1,3 +1,4 @@
+import { CategoryIcon } from './CategoryBadge'
 import { useId, useState } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import { buildSlices } from '../utils/chartData'
@@ -63,6 +64,7 @@ export function Donut({ slices, active, onActive, className = 'w-44', label = 'P
       </ResponsiveContainer>
 
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        {focused && <CategoryIcon name={focused.category} size="xs" color={focused.color} className="mb-1" />}
         <span className="max-w-[60%] truncate text-[11px] text-fg-subtle">{focused ? focused.category : 'Total'}</span>
         <span className="font-serif text-lg text-fg tabular-nums">{formatMoney(focused ? focused.total : total)}</span>
         {focused && <span className="text-[11px] text-fg-subtle">{focused.share.toFixed(1)}% of total</span>}
@@ -92,9 +94,9 @@ export default function CategoryPieChart({ data, colors, onExpand }) {
                 key={slice.category}
                 onMouseEnter={() => setActive(index)}
                 onMouseLeave={() => setActive(null)}
-                className={`flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-surface-2' : ''}`}
+                className={`category-hover flex items-center gap-2 rounded-md px-2 py-1 ${active === index ? 'bg-surface-2' : ''}`}
               >
-                <Swatch color={slice.color} />
+                <CategoryIcon name={slice.category} size="xs" color={slice.color} />
                 <span className="flex-1 truncate text-fg-muted">{slice.category}</span>
                 <span className="w-10 shrink-0 text-right text-fg-subtle tabular-nums">
                   {slice.share.toFixed(0)}%

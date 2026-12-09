@@ -1,3 +1,4 @@
+import { CategoryIcon } from './CategoryBadge'
 import { forecastChange, METHOD_TEXT } from '../utils/insights'
 import { formatDate, formatMoney, formatMonth } from '../utils/format'
 import ChartCard, { EmptyChart } from './ChartCard'
@@ -42,8 +43,9 @@ export function ForecastCard({ forecast, onExpand }) {
 
 export function AnomalyItem({ item }) {
   return (
-    <li className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
-      <span className="min-w-0">
+    <li className="category-hover flex items-start justify-between gap-3 py-2.5 text-sm">
+      <CategoryIcon name={item.expense.category.name} size="sm" />
+      <span className="min-w-0 flex-1">
         <span className="block truncate text-fg">
           {item.expense.note || item.expense.category.name}
         </span>

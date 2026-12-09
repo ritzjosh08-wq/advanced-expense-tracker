@@ -36,13 +36,22 @@ of realistic sample data, with no sign-up needed. You can also register your own
   (rows keep the file's category, or start as Uncategorised); duplicates and income are skipped.
   A short results reveal follows (the total counts up and each category lands as a card);
   Esc skips it, sound is off unless you turn it on, and it stays still with reduced motion.
-  Category icons and lines live in `frontend/src/config/importReveal.js`
+  Its timing lives in `frontend/src/config/importReveal.js`
 - **Overview dashboard:** summary cards, a category donut chart and a monthly line chart with
   the forecast (Recharts); click any card for an enlarged detail view with tables
-- **Design:** a warm charcoal-and-espresso palette with one copper accent, plus a cream light
-  theme (toggle in the header). Colours are CSS-variable tokens used everywhere, charts
-  included; text meets WCAG AA contrast, focus is always visible, and motion stops for people
-  who ask for reduced motion
+- **Design:** "Cognac Ledger": ink-brown and espresso by night, parchment and dark roast by
+  day, one cognac accent. Light / Dark / System in the header (System by default, no flash on
+  load). Colours are CSS-variable tokens used everywhere, charts included; every text colour
+  meets WCAG AA in both modes, focus is always visible, and motion stops for people who ask for
+  reduced motion. The other palettes considered are in [docs/theme-options.md](docs/theme-options.md)
+- **Category icons:** every category has an icon, a colour and a few emoji
+  ([config/categories.js](frontend/src/config/categories.js)), shown in the expense list,
+  filters, the category field, budgets, chart legends, dashboard cards and the import reveal.
+  Names match case-insensitively and through synonyms ("groceries" is Food); unknown ones get ✨.
+  Click a category's icon in Budgets or the category details to pick your own icon or emoji
+- **Fast:** the dashboard loads in one request (`GET /dashboard`), results are cached per user
+  until your data changes, market data never holds up a page, and the first screen shows
+  skeletons straight away (see [How it stays fast](#how-it-stays-fast))
 - **Every currency:** record expenses in any of the 156 ISO 4217 currencies in circulation.
   Each one is converted to your base currency at the exchange rate on its own date, and you
   can switch the base currency at any time (everything is converted again). Imports find the
@@ -65,7 +74,7 @@ of realistic sample data, with no sign-up needed. You can also register your own
   portfolio: record buys and sells, and see holdings, average cost, unrealised and realised
   profit, today's change and allocation, totalled in your base currency. A Net worth card on
   the Overview shows the investments' value. Live prices need a free Twelve Data key (see below)
-- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 250 pytest tests and
+- **Engineering:** Alembic migrations, Docker Compose, a Render Blueprint, 284 pytest tests and
   GitHub Actions CI
 
 ## Architecture
@@ -231,6 +240,10 @@ To reset the demo data later, run the same script without `DEMO_PASSWORD`.
 | `ASSISTANT_MODEL`, `ASSISTANT_HOURLY_LIMIT` | backend | Optional: Claude model (default `claude-opus-5-5`) and questions per user per hour (default 20) |
 | `TWELVE_DATA_API_KEY` | backend | Optional: live market data (quotes, charts, search). Without it, trades and holdings still work at your own trade prices |
 | `MARKET_QUOTE_TTL`, `MARKET_REQUESTS_PER_MINUTE`, `MARKET_REQUESTS_PER_DAY`, `MARKET_RESERVED_PER_MINUTE` | backend | Optional: seconds a quote stays fresh (300) and the provider's request limits (8, 800; 3 kept for clicks) |
+| `MARKET_FETCH_TIMEOUT` | backend | Optional: seconds to wait for the market data provider (default 6) |
+| `SLOW_REQUEST_MS` | backend | Optional: requests at least this slow are logged with their database time (default 500) |
+| `RESULT_CACHE_SIZE` | backend | Optional: how many cached results (forecasts, stats, lists) to keep in memory (default 2000) |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_RECYCLE` | backend | Optional: database connections kept open (5), extra under load (5), and seconds before a connection is replaced (300) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY` | backend | Mail server for password-reset emails (see below) |
 | `VITE_API_URL` | frontend | Base URL of the API, baked in at build time (default `http://localhost:8000`) |
 
@@ -252,6 +265,9 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | POST | `/auth/forgot-password` | `{email}` → emails a reset link if the account exists |
 | POST | `/auth/reset-password` | `{token, password}` → sets a new password |
 | GET | `/categories` | All category names |
+| GET | `/categories/icons` | The icons you picked: `{category: emoji or "lucide:<name>"}` |
+| PUT | `/categories/{name}/icon` | `{icon}`: an emoji or `lucide:<name>`; `null` goes back to the default |
+| GET | `/dashboard` | Everything the dashboard shows first, in one request: expenses, summary, by-category, monthly, categories, budget status, forecast and savings (`?month=YYYY-MM` for budgets, plus the expense filters) |
 | GET | `/expenses` | List expenses, newest first |
 | GET | `/expenses/export` | Download expenses as CSV |
 | GET | `/expenses/{id}` | One expense |
@@ -290,7 +306,7 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/market/portfolio` | Holdings, value, profit/loss, today's change and allocation; totals in your base currency |
 | GET | `/currencies/rate` | Exchange rate on a day (`?source=EUR&target=GBP&on=2026-12-01`; target defaults to your base currency) |
 
-`/expenses`, `/expenses/export` and every `/stats/*` endpoint accept the same optional
+`/expenses`, `/expenses/export`, `/dashboard` and every `/stats/*` endpoint accept the same optional
 query filters: `category`, `start_date`, `end_date` (ISO dates, inclusive).
 
 ## How the data science works
@@ -396,8 +412,10 @@ If Link says a country isn't enabled for your Plaid account, set `PLAID_COUNTRY_
 - **Cache first:** every answer is stored in `market_cache` (quotes 5 minutes, charts 5 minutes
   to a day depending on the range, searches a day). A per-minute and per-day request budget
   matches the free plan (8 a minute, 800 a day); background loads leave 3 a minute free so a
-  chart someone clicks on still loads. If the provider is down or the budget is spent, older
-  cached data is served marked as delayed, with its "last updated" time.
+  chart someone clicks on still loads. Market data never holds up a page: older cached data is
+  returned at once, marked as delayed with its "last updated" time, while a background thread
+  refreshes it (once per item, however many people ask). Only data never fetched before is
+  fetched during the request, with a 6-second limit.
 - **Indices through ETFs:** free plans don't include index data, so each index is shown
   through a US-listed ETF that tracks it (SPY for the S&P 500, EWU for the UK, INDY for the
   NIFTY 50, and so on); the ETF is named under each price. The free plan covers US stocks and

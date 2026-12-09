@@ -1,7 +1,10 @@
+import { categoryEmoji } from '../config/categories'
+import { useCategoryIcons } from '../hooks/useCategoryIcons'
 const inputClass =
   'mt-1 w-full rounded-lg border border-line-strong px-3 py-2 focus:border-accent focus:outline-none'
 
 export default function ExpenseFilters({ filters, categories, onChange }) {
+  const customFor = useCategoryIcons()
   function update(field, value) {
     onChange({ ...filters, [field]: value })
   }
@@ -20,7 +23,7 @@ export default function ExpenseFilters({ filters, categories, onChange }) {
           <option value="">All</option>
           {categories.map((c) => (
             <option key={c.id} value={c.name}>
-              {c.name}
+              {categoryEmoji(c.name, customFor(c.name))} {c.name}
             </option>
           ))}
         </select>

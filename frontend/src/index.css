@@ -255,3 +255,17 @@ body::before {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Category icons give a small wiggle when their row or badge is hovered (not with reduced motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .category-hover:hover .category-wiggle,
+  tr:hover .category-wiggle {
+    animation: category-wiggle 0.5s ease-in-out;
+  }
+}
+@keyframes category-wiggle {
+  0%, 100% { transform: rotate(0) scale(1); }
+  25% { transform: rotate(-10deg) scale(1.08); }
+  50% { transform: rotate(8deg) scale(1.08); }
+  75% { transform: rotate(-4deg) scale(1.04); }
+}

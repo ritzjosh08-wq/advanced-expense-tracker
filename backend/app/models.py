@@ -184,3 +184,15 @@ class Trade(Base):
     currency: Mapped[str] = mapped_column(String(3))
     trade_date: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CategoryIcon(Base):
+    """A user's own icon for a category: an emoji, or "lucide:<icon-name>"."""
+
+    __tablename__ = "category_icons"
+    __table_args__ = (UniqueConstraint("user_id", "category_id", name="uq_category_icons_user_category"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
+    icon: Mapped[str] = mapped_column(String(48))

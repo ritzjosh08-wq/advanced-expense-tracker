@@ -1,3 +1,4 @@
+import CategoryBadge from './CategoryBadge'
 import { useState } from 'react'
 import { currencySymbol, formatMoney, formatMonth } from '../utils/format'
 import ChartCard from './ChartCard'
@@ -122,7 +123,7 @@ export default function SavingsCard({ plan, onSaveIncome, onExpand }) {
                 {top.map((item) => (
                   <li key={item.category} className="flex items-baseline justify-between gap-4 py-2 text-sm">
                     <span className="text-fg-muted">
-                      Keep <span className="text-fg">{item.category}</span> under{' '}
+                      Keep <CategoryBadge name={item.category} className="align-middle" textClassName="text-fg" /> under{' '}
                       {formatMoney(item.suggested_limit)}
                     </span>
                     <span className="shrink-0 font-medium text-positive tabular-nums">

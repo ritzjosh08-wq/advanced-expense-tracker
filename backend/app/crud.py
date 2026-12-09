@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import exchange, importer, ml, schemas
 from app.currencies import check_places, quantum, round_money
-from app.models import Budget, Category, Expense, PasswordResetToken, User
+from app.models import Budget, Category, CategoryIcon, Expense, PasswordResetToken, User
 from app.security import hash_password, hash_reset_token, new_reset_token, verify_password
 
 
@@ -124,6 +124,35 @@ def reset_password(db: Session, token: str, new_password: str) -> User | None:
 
 def list_categories(db: Session) -> list[Category]:
     return list(db.scalars(select(Category).order_by(Category.name)))
+
+
+def get_category_icons(db: Session, user_id: int) -> dict[str, str]:
+    """{category name: icon} for the categories the user has given their own icon."""
+    rows = db.execute(
+        select(Category.name, CategoryIcon.icon)
+        .join(CategoryIcon, CategoryIcon.category_id == Category.id)
+        .where(CategoryIcon.user_id == user_id)
+    )
+    return dict(rows.all())
+
+
+def set_category_icon(db: Session, user_id: int, name: str, icon: str | None) -> bool:
+    """Set (or, with None, clear) the user's icon for a category. False if no such category."""
+    category = db.scalar(select(Category).where(func.lower(Category.name) == name.strip().lower()))
+    if category is None:
+        return False
+    row = db.scalar(
+        select(CategoryIcon).where(CategoryIcon.user_id == user_id, CategoryIcon.category_id == category.id)
+    )
+    if icon is None:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(CategoryIcon(user_id=user_id, category_id=category.id, icon=icon))
+    else:
+        row.icon = icon
+    db.commit()
+    return True
 
 
 def get_or_create_category(db: Session, name: str) -> Category:

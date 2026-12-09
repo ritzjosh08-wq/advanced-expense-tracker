@@ -88,6 +88,10 @@ export const api = {
   updateMe: (token, changes) => request('/auth/me', { method: 'PATCH', body: changes, token }),
 
   listCategories: () => request('/categories'),
+  // {category: emoji or "lucide:<name>"} for categories the user gave their own icon.
+  categoryIcons: (token) => request('/categories/icons', { token }),
+  setCategoryIcon: (token, name, icon) =>
+    request(`/categories/${encodeURIComponent(name)}/icon`, { method: 'PUT', token, body: { icon } }),
 
   listExpenses: (token, filters) => request(withQuery('/expenses', filters), { token }),
 

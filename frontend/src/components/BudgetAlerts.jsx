@@ -1,3 +1,4 @@
+import { categoryEmoji } from '../config/categories'
 import { formatMoney } from '../utils/format'
 
 // Banner listing budgets that are over (or close to) their limit this month.
@@ -15,7 +16,7 @@ export default function BudgetAlerts({ report, onManage }) {
             <p className="font-semibold">Over budget this month</p>
             <p>
               {over
-                .map((b) => `${b.category}: ${formatMoney(b.spent)} of ${formatMoney(b.limit)}`)
+                .map((b) => `${categoryEmoji(b.category)} ${b.category}: ${formatMoney(b.spent)} of ${formatMoney(b.limit)}`)
                 .join(' · ')}
             </p>
           </div>
@@ -33,7 +34,7 @@ export default function BudgetAlerts({ report, onManage }) {
             <p className="font-semibold">Close to budget</p>
             <p>
               {warning
-                .map((b) => `${b.category}: ${b.percentage.toFixed(0)}% used (${formatMoney(b.remaining)} left)`)
+                .map((b) => `${categoryEmoji(b.category)} ${b.category}: ${b.percentage.toFixed(0)}% used (${formatMoney(b.remaining)} left)`)
                 .join(' · ')}
             </p>
           </div>

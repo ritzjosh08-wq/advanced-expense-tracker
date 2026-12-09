@@ -1,3 +1,4 @@
+import CategoryBadge from './CategoryBadge'
 import { formatDate, formatMoney, getDisplayCurrency } from '../utils/format'
 
 export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete }) {
@@ -26,9 +27,7 @@ export default function ExpenseList({ expenses, filtered = false, onEdit, onDele
             <tr key={expense.id} className="border-b border-line last:border-0">
               <td className="px-5 py-3 text-fg-muted">{formatDate(expense.expense_date)}</td>
               <td className="px-5 py-3">
-                <span className="rounded-full bg-surface-2 px-2 py-1 text-xs font-medium text-fg-muted">
-                  {expense.category.name}
-                </span>
+                <CategoryBadge name={expense.category.name} className="text-sm" />
               </td>
               <td className="px-5 py-3 text-fg-muted">{expense.note}</td>
               <td className="px-5 py-3 text-right font-medium text-fg">

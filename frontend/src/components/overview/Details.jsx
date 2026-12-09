@@ -1,7 +1,8 @@
+import CategoryIconPicker from '../CategoryIconPicker'
 import { useState } from 'react'
 import { buildSlices, fillMonths } from '../../utils/chartData'
 import { formatDate, formatMoney, formatMonth } from '../../utils/format'
-import { Donut, Swatch } from '../CategoryPieChart'
+import { Donut } from '../CategoryPieChart'
 import { forecastChange, MODEL_NAMES } from '../../utils/insights'
 import { LineChart } from '../MonthlyLineChart'
 import { IncomeForm } from '../SavingsCard'
@@ -72,7 +73,9 @@ export function CategoryDetail({ byCategory, colors, expenses }) {
                   >
                     <td className={td}>
                       <span className="flex items-center gap-2">
-                        <Swatch color={slices[index]?.color ?? 'var(--series-other)'} />
+                        <span onClick={(event) => event.stopPropagation()}>
+                          <CategoryIconPicker name={row.category} size="xs" color={slices[index]?.color ?? 'var(--series-other)'} />
+                        </span>
                         <span className="text-fg">{row.category}</span>
                       </span>
                     </td>

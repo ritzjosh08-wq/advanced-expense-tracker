@@ -1,7 +1,9 @@
 import confetti from 'canvas-confetti'
 import { animate, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MAX_CARDS, REVEAL_TIMING, themeFor } from '../config/importReveal'
+import { categoryTheme } from '../config/categories'
+import { MAX_CARDS, REVEAL_TIMING } from '../config/importReveal'
+import { CategoryIcon } from './CategoryBadge'
 import { colorFor } from '../utils/colors'
 import { formatMoney } from '../utils/format'
 import { useReducedMotion } from '../utils/useReducedMotion'
@@ -151,7 +153,7 @@ export default function ImportReveal({ result, colors, onClose }) {
 
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
           {cards.slice(0, visibleCards).map((card, index) => {
-            const theme = themeFor(card.folded ? 'Other' : card.category)
+            const theme = categoryTheme(card.folded ? 'Other' : card.category)
             const color = card.folded ? undefined : colorFor(colors, card.category)
             const share = grandTotal > 0 ? Number(card.total) / grandTotal : 0
             return (
@@ -161,18 +163,17 @@ export default function ImportReveal({ result, colors, onClose }) {
                 animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 22 }}
                 className="rounded-xl border border-line bg-surface-2/60 p-4"
-                style={color ? { borderColor: `${color}66` } : undefined}
+                style={color ? { borderColor: `color-mix(in srgb, ${color} 40%, transparent)` } : undefined}
               >
                 <div className="flex items-start gap-3">
-                  <span className="text-2xl leading-none" aria-hidden="true">
-                    {theme.icon}
-                  </span>
+                  <CategoryIcon name={card.folded ? 'Other' : card.category} size="lg" color={color} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-medium text-fg">{card.category}</span>
                       <span className="font-serif text-lg text-fg tabular-nums">{formatMoney(card.total)}</span>
                     </div>
                     <p className="text-xs text-fg-subtle">
+                      <span aria-hidden="true">{theme.emoji.join('')} </span>
                       {card.folded ? 'Smaller categories' : theme.line}, {card.count}{' '}
                       {card.count === 1 ? 'expense' : 'expenses'}
                     </p>
