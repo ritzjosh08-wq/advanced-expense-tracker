@@ -1,0 +1,33 @@
+# Keeps the API on Render's free plan awake, so visitors don't wait about a minute for a
+# cold start. Render stops a free service after 15 idle minutes; this calls the health check
+# every 10 minutes (GitHub may start scheduled runs a few minutes late).
+# Running all month uses about 744 of the workspace's 750 free instance hours, so this must
+# be the only free Render service kept awake. To stop it, disable this workflow in the
+# Actions tab or delete this file.
+name: Keep API awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the health check
+        env:
+          API_URL: https://ritvik-expense-api.onrender.com/
+        run: |
+          # A cold start can take a minute, so allow time and a few retries.
+          curl --fail --silent --show-error --max-time 90 \
+            --retry 3 --retry-delay 10 --retry-all-errors \
+            --output /dev/null --write-out "HTTP %{http_code} in %{time_total}s\n" \
+            "$API_URL"

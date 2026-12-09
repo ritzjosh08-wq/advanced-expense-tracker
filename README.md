@@ -465,15 +465,19 @@ before and after the speed work:
 
 **Cold starts.** The free Render plan stops the API after 15 idle minutes; the next visit
 waits about a minute while it starts, and the app says "Waking up the server…" meanwhile.
-Two ways to avoid the wait:
+To avoid the wait, a GitHub Actions workflow
+([keep-alive.yml](.github/workflows/keep-alive.yml)) calls `GET /` every 10 minutes, free
+for a public repository. Notes:
 
-- *Keep-alive ping* (free): a scheduled job (e.g. cron-job.org or UptimeRobot) calls
-  `GET /` every 10–14 minutes. The API then runs around the clock, using about 744 of the
-  750 free instance hours a month, so it must be the only free service doing so. Neon's
-  free database also sleeps after 5 idle minutes, which adds about a second to the first
-  query after a pause.
-- *Paid instance* (about $7 a month for Render Starter): never sleeps, no ping needed, and
-  more memory for the models. The simplest option if the site is shared with recruiters.
+- Running around the clock uses about 744 of the workspace's 750 free Render hours a month,
+  so it must be the only free Render service kept awake.
+- GitHub can start scheduled runs late when it is busy, so an occasional cold start is
+  still possible, and it pauses scheduled workflows in a repository with no commits for
+  60 days (re-enable it in the Actions tab).
+- Neon's free database still sleeps after 5 idle minutes (the ping doesn't touch it), which
+  adds about a second to the first query after a pause.
+- The alternative is a paid instance (about $7 a month for Render Starter): it never sleeps,
+  so the workflow can then be deleted.
 
 ## How currencies work
 
