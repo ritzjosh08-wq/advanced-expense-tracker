@@ -58,7 +58,8 @@ def provider(monkeypatch):
     fake = FakeProvider()
     monkeypatch.setattr(market_data, "get_provider", lambda: fake)
     monkeypatch.setattr(market_data, "budget", market_data.Budget(per_minute=50, per_day=500))
-    return fake
+    yield fake
+    market_data.wait_for_refreshes()  # before the tables are dropped for the next test
 
 
 def age_cache(seconds: int) -> None:
@@ -111,12 +112,43 @@ def test_quote_is_cached(client, provider):
     assert provider.calls == [("quotes", ("AAPL",))]
 
 
-def test_old_quote_is_refreshed(client, provider):
+def test_old_quote_is_returned_at_once_and_refreshed_in_the_background(client, provider):
     client.get("/market/quote/AAPL")
     age_cache(3600)
     provider.prices["AAPL"] = "105"
-    assert Decimal(client.get("/market/quote/AAPL").json()["price"]) == 105
+    stale = client.get("/market/quote/AAPL").json()
+    assert (Decimal(stale["price"]), stale["stale"]) == (100, True)  # no waiting on the provider
+
+    market_data.wait_for_refreshes()
+    fresh = client.get("/market/quote/AAPL").json()
+    assert (Decimal(fresh["price"]), fresh["stale"]) == (105, False)
     assert len(provider.calls) == 2
+
+
+def test_a_slow_provider_never_blocks_cached_data(client, provider, monkeypatch):
+    import threading
+    import time
+
+    client.get("/market/history/AAPL", params={"range": "1M"})
+    age_cache(24 * 3600)
+    release = threading.Event()
+    original = provider.history
+    monkeypatch.setattr(provider, "history", lambda *a: (release.wait(5), original(*a))[1])
+
+    started = time.perf_counter()
+    body = client.get("/market/history/AAPL", params={"range": "1M"}).json()
+    assert time.perf_counter() - started < 1
+    assert body["stale"] is True
+    release.set()
+
+
+def test_one_background_refresh_per_item(client, provider):
+    client.get("/market/quote/AAPL")
+    age_cache(3600)
+    for _ in range(3):
+        client.get("/market/quote/AAPL")
+    market_data.wait_for_refreshes()
+    assert len(provider.calls) == 2  # the first fetch, then a single refresh
 
 
 def test_old_quote_is_served_as_stale_when_the_provider_is_down(client, provider):

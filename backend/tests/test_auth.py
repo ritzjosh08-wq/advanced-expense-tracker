@@ -117,3 +117,16 @@ def test_password_may_contain_symbols_numbers_and_spaces(anon_client):
         "/auth/login", data={"username": "test@example.com", "password": password}
     )
     assert login.status_code == 200
+
+
+def test_login_verifies_one_password_hash(anon_client, register_and_login, monkeypatch):
+    from app import crud
+
+    register_and_login()
+    checks = []
+    real_verify = crud.verify_password
+    monkeypatch.setattr(crud, "verify_password", lambda *a: checks.append(1) or real_verify(*a))
+    for email in ("test@example.com", "nobody@example.com"):
+        anon_client.post("/auth/login", data={"username": email, "password": "wrong-password"})
+    anon_client.post("/auth/login", data={"username": "test@example.com", "password": "password123"})
+    assert len(checks) == 3  # one per attempt, whether or not the account exists

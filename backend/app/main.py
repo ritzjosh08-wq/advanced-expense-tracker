@@ -3,6 +3,7 @@ import os
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.currencies import InvalidAmountError
@@ -15,6 +16,7 @@ from app.routers import (
     budgets,
     categories,
     currencies,
+    dashboard,
     expenses,
     insights,
     market,
@@ -41,6 +43,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Expense lists and the dashboard compress to about a tenth of their size.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 # Outermost, so its Server-Timing header covers everything else.
 app.add_middleware(TimingMiddleware, allowed_origins=CORS_ORIGINS)
 
@@ -56,6 +60,7 @@ app.include_router(currencies.router)
 app.include_router(assistant.router)
 app.include_router(banking.router)
 app.include_router(market.router)
+app.include_router(dashboard.router)
 
 
 @app.exception_handler(InvalidAmountError)

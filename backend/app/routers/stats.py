@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app import crud, schemas
+from app import results, schemas
 from app.database import get_db
 from app.dependencies import expense_filters, get_current_user
 from app.models import User
@@ -18,7 +18,7 @@ def summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.get_summary(db, current_user.id, **filters)
+    return results.summary(db, current_user, **filters)
 
 
 @router.get("/by-category", response_model=list[schemas.CategoryTotal])
@@ -27,7 +27,7 @@ def by_category(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.get_totals_by_category(db, current_user.id, **filters)
+    return results.by_category(db, current_user, **filters)
 
 
 @router.get("/monthly", response_model=list[schemas.MonthlyTotal])
@@ -36,4 +36,4 @@ def monthly(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.get_monthly_totals(db, current_user.id, **filters)
+    return results.monthly(db, current_user, **filters)

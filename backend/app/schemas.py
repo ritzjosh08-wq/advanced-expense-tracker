@@ -524,3 +524,19 @@ class Portfolio(BaseModel):
     day_change_percent: Decimal | None
     holdings: list[Holding]
     as_of: date
+
+
+# ---------- Dashboard ----------
+
+
+class Dashboard(BaseModel):
+    expenses: list[ExpenseOut]
+    summary: SummaryOut
+    by_category: list[CategoryTotal]
+    all_time_by_category: list[CategoryTotal]
+    monthly: list[MonthlyTotal]
+    categories: list[CategoryOut]
+    budget_report: BudgetReport
+    alerts_report: BudgetReport  # this month, for the "close to budget" banner
+    forecast: Forecast
+    savings: SavingsPlan

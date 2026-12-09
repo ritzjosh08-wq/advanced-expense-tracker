@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
@@ -32,6 +33,8 @@ class User(Base):
     occupation: Mapped[str | None] = mapped_column(String(20))
     # Take-home pay per month in the base currency; used for the savings plan.
     monthly_income: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Goes up whenever expenses, budgets, income or base currency change (see app.cache).
+    data_version: Mapped[int] = mapped_column(server_default="0")
     # Every total, chart, budget and forecast is shown in this currency (ISO 4217 code).
     base_currency: Mapped[str] = mapped_column(String(3), server_default="GBP")
     # Login tokens issued before this moment are rejected (set on password reset).
@@ -53,7 +56,11 @@ class Category(Base):
 class Expense(Base):
     __tablename__ = "expenses"
     # A bank transaction is stored once per user (NULL for manual and file imports).
-    __table_args__ = (UniqueConstraint("user_id", "external_id", name="uq_expenses_user_external"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "external_id", name="uq_expenses_user_external"),
+        # Every list, stat and model reads one user's expenses, usually by date.
+        Index("ix_expenses_user_date", "user_id", "expense_date"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # In the user's base currency, so totals can simply be summed. Numeric without a fixed
@@ -64,8 +71,8 @@ class Expense(Base):
     original_amount: Mapped[Decimal] = mapped_column(Numeric)
     currency: Mapped[str] = mapped_column(String(3))
     exchange_rate: Mapped[Decimal] = mapped_column(Numeric)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None] = mapped_column(Text)
     expense_date: Mapped[date] = mapped_column(server_default=func.current_date())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

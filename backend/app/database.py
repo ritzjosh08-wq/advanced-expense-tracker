@@ -17,9 +17,17 @@ for prefix in ("postgres://", "postgresql://"):
         DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.removeprefix(prefix)
         break
 
-# pool_pre_ping checks a connection still works before using it. Cloud databases
-# that sleep when idle (like Neon's free plan) close old connections.
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+# pool_pre_ping checks a connection still works before using it, and pool_recycle
+# replaces connections before Neon's idle timeout closes them, so requests after a quiet
+# spell don't fail or wait on a dead connection. Five kept open (plus five extra under
+# load) suits one small server and stays well inside Neon's connection limit.
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=int(os.getenv("DB_POOL_RECYCLE") or 300),
+    pool_size=int(os.getenv("DB_POOL_SIZE") or 5),
+    max_overflow=int(os.getenv("DB_MAX_OVERFLOW") or 5),
+)
 SessionLocal = sessionmaker(bind=engine)
 
 

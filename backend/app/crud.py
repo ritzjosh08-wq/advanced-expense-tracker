@@ -44,11 +44,17 @@ def create_user(db: Session, data: schemas.UserCreate) -> User:
     return user
 
 
+# Checked against when the email is unknown, so every login runs exactly one Argon2
+# verification and takes the same time whether or not the account exists.
+_UNKNOWN_USER_HASH = hash_password("not a real password")
+
+
 def authenticate_user(db: Session, email: str, password: str) -> User | None:
     user = get_user_by_email(db, email)
-    if user is None or not verify_password(password, user.hashed_password):
+    if user is None:
+        verify_password(password, _UNKNOWN_USER_HASH)
         return None
-    return user
+    return user if verify_password(password, user.hashed_password) else None
 
 
 # ---------- Password reset ----------

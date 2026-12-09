@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app import crud, schemas
+from app import crud, results, schemas
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User
@@ -43,4 +43,4 @@ def budget_status(
     current_user: User = Depends(get_current_user),
 ):
     """Spending against each budget for a month (YYYY-MM, default: this month)."""
-    return crud.get_budget_report(db, current_user.id, month or date.today().strftime("%Y-%m"))
+    return results.budget_report(db, current_user, month or date.today().strftime("%Y-%m"))

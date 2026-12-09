@@ -5,7 +5,7 @@ import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app import crud, importer, schemas
+from app import crud, importer, results, schemas
 from app.database import get_db
 from app.dependencies import expense_filters, get_current_user
 from app.models import User
@@ -19,7 +19,7 @@ def list_expenses(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return crud.list_expenses(db, current_user.id, **filters)
+    return results.expenses(db, current_user, **filters)
 
 
 @router.get("/export", response_class=Response)

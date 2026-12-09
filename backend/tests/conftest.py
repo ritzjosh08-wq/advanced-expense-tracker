@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import exchange
+from app.cache import results
 from app.database import Base, get_db
 from app.main import app
 
@@ -23,6 +24,7 @@ TestingSessionLocal = sessionmaker(bind=engine)
 def anon_client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    results.clear()  # ids restart with the tables, so old cache keys would match new users
 
     def override_get_db():
         db = TestingSessionLocal()

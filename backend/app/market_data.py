@@ -4,16 +4,18 @@ The provider is Twelve Data (free "Basic" plan: US stocks and ETFs, 8 requests a
 800 a day), switched on by TWELVE_DATA_API_KEY. Another provider only needs to implement
 `MarketDataProvider` and be returned by `get_provider()`.
 
-Every answer is cached in the `market_cache` table. A request first uses fresh cached
-data; otherwise it asks the provider, within a per-minute and per-day request budget. If
-the provider is down or the budget is spent, older cached data is served and marked
-`stale`, so the page keeps working with a "last updated" time.
+Every answer is cached in the `market_cache` table, and market data never holds up a page:
+fresh cached data is returned as is; older cached data is returned at once, marked
+`stale` with its "last updated" time, while a background thread refreshes it. Only data
+never fetched before is fetched during the request (with a short timeout). All provider
+calls stay within a per-minute and per-day request budget.
 
 Free plans don't include stock indices, so each index is shown through a US-listed ETF
 that tracks it (or the closest market ETF where none does); the ETF's symbol is returned
 with it so the page can say so.
 """
 
+import logging
 import os
 import re
 import threading
@@ -24,7 +26,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
 import httpx
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import MarketCache
 
@@ -201,7 +203,7 @@ class TwelveData:
 
 def http_client() -> httpx.Client:
     """Replaced in tests; no request ever leaves the machine there."""
-    return httpx.Client(timeout=15.0)
+    return httpx.Client(timeout=float(os.getenv("MARKET_FETCH_TIMEOUT") or 6))
 
 
 def get_provider() -> MarketDataProvider | None:
@@ -269,6 +271,50 @@ def _save(db: Session, key: str, payload) -> MarketCache:
     return entry
 
 
+# ---------- Background refresh ----------
+# Cached data that has gone stale is returned at once and refreshed in a background
+# thread, so a slow or rate-limited provider never holds up a page. Only data that has
+# never been fetched is fetched while the request waits.
+
+log = logging.getLogger(__name__)
+_refreshing: set[str] = set()
+_refresh_lock = threading.Lock()
+_threads: list[threading.Thread] = []
+
+
+def _refresh_later(db: Session, key: str, job) -> None:
+    """Run job(session) in a thread with its own session (same database), once per key."""
+    with _refresh_lock:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+    new_session = sessionmaker(bind=db.get_bind())
+
+    def run():
+        try:
+            with new_session() as session:
+                job(session)
+        except Exception:  # a failed refresh just leaves the stale data in place
+            log.exception("market refresh failed: %s", key)
+        finally:
+            with _refresh_lock:
+                _refreshing.discard(key)
+
+    thread = threading.Thread(target=run, name=f"market-refresh:{key}", daemon=True)
+    with _refresh_lock:
+        _threads[:] = [t for t in _threads if t.is_alive()]
+        _threads.append(thread)
+    thread.start()
+
+
+def wait_for_refreshes(timeout: float = 10) -> None:
+    """Wait for background refreshes to finish (tests, and shutdown)."""
+    with _refresh_lock:
+        threads = list(_threads)
+    for thread in threads:
+        thread.join(timeout)
+
+
 def _provider() -> MarketDataProvider:
     provider = get_provider()
     if provider is None:
@@ -286,24 +332,32 @@ def check_symbol(symbol: str) -> str:
 # ---------- What the API uses ----------
 
 
+def _fetch_quotes(db: Session, provider: MarketDataProvider, symbols: list[str],
+                  background: bool) -> tuple[dict[str, MarketCache], set[str]]:
+    """Ask the provider (within the request budget); save what comes back."""
+    granted = budget.take(len(symbols), background) if symbols else 0
+    if not granted:
+        return {}, set()
+    try:
+        fetched = provider.quotes(symbols[:granted])
+    except ProviderError:
+        return {}, set()
+    saved = {s: _save(db, f"quote:{s}", q) for s, q in fetched.items() if q is not None}
+    return saved, {s for s, q in fetched.items() if q is None}
+
+
 def _quotes(db: Session, symbols: list[str], background: bool = False,
             ttl: int = QUOTE_TTL) -> tuple[dict[str, dict], set[str]]:
     """(quotes found, symbols the provider said don't exist)."""
     provider = _provider()
     entries = {s: _cached(db, f"quote:{s}") for s in symbols}
-    wanted = [s for s, e in entries.items() if not _fresh(e, ttl)]
-    granted = budget.take(len(wanted), background) if wanted else 0
-    unknown: set[str] = set()
-    if granted:
-        try:
-            fetched = provider.quotes(wanted[:granted])
-        except ProviderError:
-            fetched = {}
-        for symbol, found in fetched.items():
-            if found is not None:
-                entries[symbol] = _save(db, f"quote:{symbol}", found)
-            elif entries[symbol] is None:
-                unknown.add(symbol)
+    missing = [s for s, e in entries.items() if e is None]
+    stale = [s for s, e in entries.items() if e is not None and not _fresh(e, ttl)]
+    if stale:
+        _refresh_later(db, "quotes:" + ",".join(sorted(stale)),
+                       lambda session: _fetch_quotes(session, provider, stale, True))
+    saved, unknown = _fetch_quotes(db, provider, missing, background)
+    entries.update(saved)
     result = {
         symbol: {**entry.payload, "updated_at": entry.fetched_at, "stale": not _fresh(entry, ttl)}
         for symbol, entry in entries.items()
@@ -334,11 +388,19 @@ def history(db: Session, symbol: str, range_: str, background: bool = False) -> 
     provider = _provider()
     key = f"history:{symbol}:{range_}"
     entry = _cached(db, key)
-    if not _fresh(entry, HISTORY_TTL[range_]) and budget.take(1, background):
+
+    def fetch(session: Session, background: bool) -> MarketCache | None:
+        if not budget.take(1, background):
+            return None
         try:
-            entry = _save(db, key, provider.history(symbol, range_))
+            return _save(session, key, provider.history(symbol, range_))
         except ProviderError:
-            pass
+            return None
+
+    if entry is None:
+        entry = fetch(db, background)
+    elif not _fresh(entry, HISTORY_TTL[range_]):
+        _refresh_later(db, key, lambda session: fetch(session, True))
     if entry is None:
         raise MarketError("Price history is unavailable right now. Try again shortly.")
     return {"symbol": symbol, "range": range_, "points": entry.payload,
@@ -349,11 +411,19 @@ def search(db: Session, query: str) -> list[dict]:
     provider = _provider()
     key = f"search:{query.strip().lower()[:100]}"
     entry = _cached(db, key)
-    if not _fresh(entry, SEARCH_TTL) and budget.take(1):
+
+    def fetch(session: Session, background: bool) -> MarketCache | None:
+        if not budget.take(1, background):
+            return None
         try:
-            entry = _save(db, key, provider.search(query.strip()))
+            return _save(session, key, provider.search(query.strip()))
         except ProviderError:
-            pass
+            return None
+
+    if entry is None:
+        entry = fetch(db, False)
+    elif not _fresh(entry, SEARCH_TTL):
+        _refresh_later(db, key, lambda session: fetch(session, True))
     if entry is None:
         raise MarketError("Search is unavailable right now. Try again shortly.")
     return entry.payload
