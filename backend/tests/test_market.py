@@ -435,7 +435,8 @@ def test_finnhub_is_used_without_a_twelve_data_key(monkeypatch):
 
 def test_finnhub_quote_with_profile(monkeypatch):
     def handler(request):
-        assert request.url.params["token"] == "test-key"
+        assert request.headers["X-Finnhub-Token"] == "test-key"
+        assert "token" not in request.url.params  # never in the URL
         if request.url.path.endswith("/stock/profile2"):
             return httpx.Response(200, json={"name": "Apple Inc", "exchange": "NASDAQ NMS - GLOBAL MARKET",
                                              "currency": "USD", "marketCapitalization": 3900000.5})

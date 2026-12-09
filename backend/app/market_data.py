@@ -216,7 +216,9 @@ class Finnhub:
     def _get(self, path: str, params: dict) -> dict:
         try:
             with http_client() as client:
-                response = client.get(f"{self.BASE}{path}", params={**params, "token": self.api_key})
+                # The key goes in a header, so it never appears in a URL (or a log line).
+                response = client.get(f"{self.BASE}{path}", params=params,
+                                      headers={"X-Finnhub-Token": self.api_key})
             data = response.json() if response.content else {}
         except (httpx.HTTPError, ValueError):
             raise ProviderError("unreachable") from None

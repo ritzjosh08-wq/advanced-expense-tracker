@@ -523,3 +523,12 @@ def test_subscribing_fetches_the_previous_close(anon_client):
 
     stream = asyncio.run(scenario())
     assert quotes.calls == ["AAPL"] and stream.previous_close["AAPL"] == Decimal("100")
+
+
+def test_request_urls_with_api_keys_are_never_logged():
+    import logging
+
+    import app.main  # noqa: F401  (sets up logging)
+
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+    assert not logging.getLogger("httpcore").isEnabledFor(logging.INFO)

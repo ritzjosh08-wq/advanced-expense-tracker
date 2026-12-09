@@ -138,7 +138,8 @@ def _fetch_quote(api_key: str, symbol: str) -> dict:
     """Finnhub's REST quote: {c: current, pc: previous close, t: Unix time, ...}."""
     import httpx
 
-    response = httpx.get(f"{REST_URL}/quote", params={"symbol": symbol, "token": api_key}, timeout=6)
+    response = httpx.get(f"{REST_URL}/quote", params={"symbol": symbol},
+                         headers={"X-Finnhub-Token": api_key}, timeout=6)
     response.raise_for_status()
     return response.json()
 

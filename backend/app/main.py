@@ -54,6 +54,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(TimingMiddleware, allowed_origins=CORS_ORIGINS)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs every request URL at INFO, and Finnhub and Twelve Data take the API key in the URL:
+# keep those lines out of the logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 app.include_router(auth.router)
 app.include_router(expenses.router)
