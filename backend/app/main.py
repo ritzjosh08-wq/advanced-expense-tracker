@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fastapi import FastAPI, Request, status
@@ -6,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.currencies import InvalidAmountError
 from app.exchange import RateUnavailableError
+from app.timing import TimingMiddleware
 from app.routers import (
     assistant,
     auth,
@@ -39,6 +41,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Outermost, so its Server-Timing header covers everything else.
+app.add_middleware(TimingMiddleware, allowed_origins=CORS_ORIGINS)
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 app.include_router(auth.router)
 app.include_router(expenses.router)
