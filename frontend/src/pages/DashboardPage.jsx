@@ -1,40 +1,44 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import AssistantPanel from '../components/AssistantPanel'
-import BankPanel from '../components/BankPanel'
 import BudgetAlerts from '../components/BudgetAlerts'
 import BudgetsPanel from '../components/BudgetsPanel'
-import CategoryPieChart from '../components/CategoryPieChart'
 import CurrencySelect from '../components/CurrencySelect'
 import ExpenseFilters from '../components/ExpenseFilters'
 import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
-import ImportPanel from '../components/ImportPanel'
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { AnomaliesCard, ForecastCard, PersonaCard } from '../components/InsightCards'
 import Modal from '../components/Modal'
 import NetWorthCard from '../components/NetWorthCard'
-import {
-  AnomaliesDetail,
-  CategoryDetail,
-  ForecastDetail,
-  MonthlyDetail,
-  PersonaDetail,
-  SavingsDetail,
-} from '../components/overview/Details'
 import SavingsCard from '../components/SavingsCard'
-import MonthlyLineChart from '../components/MonthlyLineChart'
+import { CardSkeleton, OverviewSkeleton } from '../components/Skeleton'
 import SummaryCards from '../components/SummaryCards'
+import { dashboardQuery, EMPTY_FILTERS } from '../queries'
 import { buildCategoryColors } from '../utils/colors'
 import { currentMonth } from '../utils/format'
 
-// Charts and polling for Markets load only when the tab is opened.
+// Code that isn't needed for the first view loads on demand: the chart library, Markets,
+// the import and bank panels (with the reveal animation), the assistant and the detail views.
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const CategoryPieChart = lazy(() => import('../components/CategoryPieChart'))
+const MonthlyLineChart = lazy(() => import('../components/MonthlyLineChart'))
 const MarketsPanel = lazy(() => import('../components/markets/MarketsPanel'))
+const ImportPanel = lazy(() => import('../components/ImportPanel'))
+const BankPanel = lazy(() => import('../components/BankPanel'))
+const AssistantPanel = lazy(() => import('../components/AssistantPanel'))
+const loadDetails = () => import('../components/overview/Details')
+const AnomaliesDetail = named(loadDetails, 'AnomaliesDetail')
+const CategoryDetail = named(loadDetails, 'CategoryDetail')
+const ForecastDetail = named(loadDetails, 'ForecastDetail')
+const MonthlyDetail = named(loadDetails, 'MonthlyDetail')
+const PersonaDetail = named(loadDetails, 'PersonaDetail')
+const SavingsDetail = named(loadDetails, 'SavingsDetail')
 
-const EMPTY_FILTERS = { category: '', start_date: '', end_date: '' }
+const panelFallback = <CardSkeleton lines={4} />
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'expenses', label: 'Expenses' },
@@ -59,23 +63,9 @@ export default function DashboardPage() {
     ? searchParams.get('tab')
     : 'overview'
 
-  const [data, setData] = useState({
-    expenses: [],
-    summary: null,
-    byCategory: [],
-    allTimeByCategory: [],
-    monthly: [],
-    categories: [],
-    budgetReport: null,
-    alertsReport: null,
-    forecast: null,
-    anomalies: [],
-    savings: null,
-  })
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [budgetMonth, setBudgetMonth] = useState(currentMonth)
-  const [reloadKey, setReloadKey] = useState(0)
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -84,115 +74,61 @@ export default function DashboardPage() {
   const filtersInvalid =
     filters.start_date && filters.end_date && filters.start_date > filters.end_date
 
-  useEffect(() => {
-    if (filtersInvalid) return
-    let cancelled = false
-    const thisMonth = currentMonth()
-
-    Promise.all([
-      api.listExpenses(token, filters),
-      api.getSummary(token, filters),
-      api.getByCategory(token, filters),
-      api.getByCategory(token),
-      api.getMonthly(token, filters),
-      api.listCategories(),
-      api.getBudgetStatus(token, budgetMonth),
-      budgetMonth === thisMonth ? null : api.getBudgetStatus(token, thisMonth),
-      api.getForecast(token),
-      api.getAnomalies(token, 50),
-      api.getSavings(token),
-    ])
-      .then(
-        ([
-          expenses,
-          summary,
-          byCategory,
-          allTimeByCategory,
-          monthly,
-          categories,
-          budgetReport,
-          alertsReport,
-          forecast,
-          anomalies,
-          savings,
-        ]) => {
-          if (cancelled) return
-          setData({
-            expenses,
-            summary,
-            byCategory,
-            allTimeByCategory,
-            monthly,
-            categories,
-            budgetReport,
-            alertsReport: alertsReport ?? budgetReport,
-            forecast,
-            anomalies,
-            savings,
-          })
-          setError('')
-        },
-      )
-      .catch((err) => {
-        if (cancelled) return
-        if (err.status === 401) logout()
-        else setError(err.message)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-
-    return () => {
-      cancelled = true
+  // One request for everything the first view needs. While filters change, the previous
+  // answer stays on screen until the new one arrives.
+  const dashboard = useQuery({
+    ...dashboardQuery(token, filters, budgetMonth),
+    enabled: !filtersInvalid,
+    placeholderData: keepPreviousData,
+  })
+  const loading = dashboard.isPending
+  const data = useMemo(() => {
+    const d = dashboard.data
+    return {
+      expenses: d?.expenses ?? [],
+      summary: d?.summary ?? null,
+      byCategory: d?.by_category ?? [],
+      allTimeByCategory: d?.all_time_by_category ?? [],
+      monthly: d?.monthly ?? [],
+      categories: d?.categories ?? [],
+      budgetReport: d?.budget_report ?? null,
+      alertsReport: d?.alerts_report ?? null,
+      forecast: d?.forecast ?? null,
+      savings: d?.savings ?? null,
     }
-  }, [token, filters, filtersInvalid, budgetMonth, reloadKey, logout])
+  }, [dashboard.data])
 
-  // The persona takes a moment to compute, so it loads separately and never holds up
-  // the rest of the dashboard (the old value stays until the new one arrives).
-  const [learned, setLearned] = useState({ persona: null })
-  useEffect(() => {
-    let cancelled = false
-    api
-      .getPersona(token)
-      .then((persona) => {
-        if (!cancelled) setLearned({ persona })
-      })
-      .catch(() => {
-        if (!cancelled) setLearned({ persona: null })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [token, reloadKey])
-
-  // Investments for the Net worth card; reloaded when trades change on the Markets tab.
-  const [portfolio, setPortfolio] = useState(null)
-  const [portfolioKey, setPortfolioKey] = useState(0)
-  useEffect(() => {
-    let cancelled = false
-    api
-      .portfolio(token)
-      .then((p) => !cancelled && setPortfolio(p))
-      .catch(() => !cancelled && setPortfolio(null))
-    return () => {
-      cancelled = true
-    }
-  }, [token, reloadKey, portfolioKey])
-
+  // The model results load on their own, so they never hold up the rest of the page.
+  const anomalies = useQuery({ queryKey: ['anomalies'], queryFn: () => api.getAnomalies(token, 50) })
+  const persona = useQuery({ queryKey: ['persona'], queryFn: () => api.getPersona(token) })
+  // Market data (the Net worth card) waits for the main data, then loads independently.
+  const portfolio = useQuery({
+    queryKey: ['portfolio'],
+    queryFn: () => api.portfolio(token),
+    enabled: dashboard.isSuccess,
+  })
   // Whether "Ask your data" is switched on (it needs an API key on the server).
-  const [assistantStatus, setAssistantStatus] = useState(null)
+  const assistant = useQuery({
+    queryKey: ['assistant-status'],
+    queryFn: api.assistantStatus,
+    staleTime: Infinity,
+    enabled: tab === 'ask',
+  })
+  const assistantStatus = assistant.isError ? { enabled: false, hourly_limit: 0 } : (assistant.data ?? null)
+
   useEffect(() => {
-    api
-      .assistantStatus()
-      .then(setAssistantStatus)
-      .catch(() => setAssistantStatus({ enabled: false, hourly_limit: 0 }))
-  }, [])
+    if (dashboard.error?.status === 401) logout()
+  }, [dashboard.error, logout])
+  const loadError = dashboard.error && dashboard.error.status !== 401 ? dashboard.error.message : ''
+
   const askAssistant = useCallback(
     (question, history) => api.ask(token, question, history),
     [token],
   )
 
-  const reload = () => setReloadKey((key) => key + 1)
+  // After any change: refetch what is on screen, mark the rest out of date.
+  const reload = () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'assistant-status' })
+  const refreshPortfolio = () => queryClient.invalidateQueries({ queryKey: ['portfolio'] })
   const showTab = (id) => setSearchParams(id === 'overview' ? {} : { tab: id })
   const categoryColors = useMemo(
     () => buildCategoryColors(data.allTimeByCategory),
@@ -350,9 +286,9 @@ export default function DashboardPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 p-6">
-        {error && (
+        {(error || loadError) && (
           <p role="alert" className="rounded-lg border border-negative/30 bg-surface px-4 py-3 text-negative">
-            {error}
+            {error || loadError}
           </p>
         )}
 
@@ -362,6 +298,7 @@ export default function DashboardPage() {
         />
 
         {tab === 'overview' && (
+          loading ? <OverviewSkeleton /> : (
           <div className="stagger space-y-6">
             {filterBar}
             <SummaryCards summary={data.summary} filtered={hasFilters} />
@@ -371,18 +308,23 @@ export default function DashboardPage() {
               onExpand={() => setDetail('savings')}
             />
             <div className="grid gap-6 lg:grid-cols-2">
-              <CategoryPieChart
-                data={data.byCategory}
-                colors={categoryColors}
-                onExpand={() => setDetail('category')}
-              />
-              <MonthlyLineChart data={data.monthly} onExpand={() => setDetail('monthly')} />
+              <Suspense fallback={<CardSkeleton tall lines={2} />}>
+                <CategoryPieChart
+                  data={data.byCategory}
+                  colors={categoryColors}
+                  onExpand={() => setDetail('category')}
+                />
+              </Suspense>
+              <Suspense fallback={<CardSkeleton tall lines={1} />}>
+                <MonthlyLineChart data={data.monthly} onExpand={() => setDetail('monthly')} />
+              </Suspense>
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
-              <AnomaliesCard anomalies={data.anomalies} onExpand={() => setDetail('anomalies')} />
-              <PersonaCard persona={learned.persona} onExpand={() => setDetail('persona')} />
-              <NetWorthCard portfolio={portfolio} onOpen={() => showTab('markets')} />
+              <AnomaliesCard anomalies={anomalies.data ?? []} onExpand={() => setDetail('anomalies')} />
+              <PersonaCard persona={persona.data ?? null} onExpand={() => setDetail('persona')} />
+              <NetWorthCard portfolio={portfolio.data ?? null} onOpen={() => showTab('markets')} />
             </div>
           </div>
+          )
         )}
 
         {tab === 'expenses' && (
@@ -410,9 +352,7 @@ export default function DashboardPage() {
               </button>
             </div>
             {loading ? (
-              <div className="glass rounded-2xl p-8 text-center text-fg-subtle">
-                Loading…
-              </div>
+              <CardSkeleton lines={6} />
             ) : (
               <ExpenseList
                 expenses={data.expenses}
@@ -439,12 +379,13 @@ export default function DashboardPage() {
         )}
 
         {tab === 'markets' && (
-          <Suspense fallback={<p className="py-8 text-center text-sm text-fg-subtle">Loading…</p>}>
-            <MarketsPanel token={token} onPortfolioChange={() => setPortfolioKey((k) => k + 1)} />
+          <Suspense fallback={panelFallback}>
+            <MarketsPanel token={token} onPortfolioChange={refreshPortfolio} />
           </Suspense>
         )}
 
         {tab === 'import' && (
+          <Suspense fallback={panelFallback}>
           <BankPanel
             colors={categoryColors}
             onStatus={bankStatus}
@@ -453,8 +394,6 @@ export default function DashboardPage() {
             onSync={handleBankSync}
             onDisconnect={(id) => api.bankDisconnect(token, id)}
           />
-        )}
-        {tab === 'import' && (
           <ImportPanel
             onPreview={(file, currency) => api.importFile(token, file, { dryRun: true, currency })}
             baseCurrency={baseCurrency}
@@ -462,8 +401,13 @@ export default function DashboardPage() {
             categories={data.categories}
             onImport={handleImport}
           />
+          </Suspense>
         )}
-        {tab === 'ask' && <AssistantPanel status={assistantStatus} onAsk={askAssistant} />}
+        {tab === 'ask' && (
+          <Suspense fallback={panelFallback}>
+            <AssistantPanel status={assistantStatus} onAsk={askAssistant} />
+          </Suspense>
+        )}
       </main>
 
       <Modal
@@ -472,16 +416,18 @@ export default function DashboardPage() {
         subtitle={DETAILS[detail]?.subtitle}
         onClose={() => setDetail(null)}
       >
+        <Suspense fallback={<CardSkeleton tall lines={3} />}>
         {detail === 'category' && (
           <CategoryDetail byCategory={data.byCategory} colors={categoryColors} expenses={data.expenses} />
         )}
         {detail === 'monthly' && <MonthlyDetail monthly={data.monthly} />}
         {detail === 'forecast' && <ForecastDetail forecast={data.forecast} />}
-        {detail === 'anomalies' && <AnomaliesDetail anomalies={data.anomalies} />}
-        {detail === 'persona' && <PersonaDetail persona={learned.persona} />}
+        {detail === 'anomalies' && <AnomaliesDetail anomalies={anomalies.data ?? []} />}
+        {detail === 'persona' && <PersonaDetail persona={persona.data ?? null} />}
         {detail === 'savings' && (
           <SavingsDetail plan={data.savings} onSaveIncome={handleSaveIncome} />
         )}
+        </Suspense>
       </Modal>
     </div>
   )

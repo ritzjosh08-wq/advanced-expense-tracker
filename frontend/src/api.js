@@ -1,8 +1,10 @@
+import { trackRequest } from './utils/serverStatus'
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export class ApiError extends Error {
-  constructor(status, message) {
-    super(message)
+  constructor(status, message, cause) {
+    super(message, cause ? { cause } : undefined)
     this.status = status
   }
 }
@@ -21,7 +23,15 @@ async function request(path, { method = 'GET', body, token, form = false } = {})
     requestBody = JSON.stringify(body)
   }
 
-  const response = await fetch(`${API_URL}${path}`, { method, headers, body: requestBody })
+  const done = trackRequest()
+  let response
+  try {
+    response = await fetch(`${API_URL}${path}`, { method, headers, body: requestBody })
+  } catch (error) {
+    done(false)
+    throw new ApiError(0, 'Can’t reach the server. Check your connection and try again.', error)
+  }
+  done(true)
 
   if (response.status === 204) return null
 
@@ -71,6 +81,9 @@ export const api = {
   demoLogin: () => request('/auth/demo', { method: 'POST' }),
 
   getMe: (token) => request('/auth/me', { token }),
+
+  // Everything the dashboard shows first, in one request. filters: {category, start_date, end_date, month}
+  dashboard: (token, filters) => request(withQuery('/dashboard', filters), { token }),
 
   updateMe: (token, changes) => request('/auth/me', { method: 'PATCH', body: changes, token }),
 

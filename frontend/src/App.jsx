@@ -1,13 +1,16 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import ProtectedRoute from './components/ProtectedRoute'
+import { DashboardShellSkeleton } from './components/Skeleton'
+import WakingNotice from './components/WakingNotice'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import { loadDashboardPage } from './queries'
 
 // The dashboard (with the chart library) loads as its own file, so the login page stays light.
-const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const DashboardPage = lazy(loadDashboardPage)
 
 export default function App() {
   return (
@@ -21,7 +24,7 @@ export default function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <Suspense fallback={<p className="p-10 text-center text-fg">Loading your dashboard…</p>}>
+              <Suspense fallback={<DashboardShellSkeleton />}>
                 <DashboardPage />
               </Suspense>
             </ProtectedRoute>
@@ -29,6 +32,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <WakingNotice />
     </>
   )
 }
