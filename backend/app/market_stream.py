@@ -392,8 +392,10 @@ class MarketStream:
                 except asyncio.CancelledError:
                     raise
                 except Exception as error:  # never log the URL: it carries the key
-                    log.warning("Finnhub stream disconnected (%s); retrying in %.0f s",
-                                type(error).__name__, delay)
+                    response = getattr(error, "response", None)  # a refused handshake: 401, 429 ...
+                    code = f" HTTP {response.status_code}" if getattr(response, "status_code", None) else ""
+                    log.warning("Finnhub stream disconnected (%s%s); retrying in %.0f s",
+                                type(error).__name__, code, delay)
                 self._set_connected(False)
                 if time.monotonic() - started >= STABLE_AFTER:
                     delay = 1.0

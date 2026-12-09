@@ -220,10 +220,9 @@ class Finnhub:
             data = response.json() if response.content else {}
         except (httpx.HTTPError, ValueError):
             raise ProviderError("unreachable") from None
-        if response.status_code == 429:
-            raise ProviderError("rate limited")
         if response.status_code >= 400:
-            raise ProviderError(f"HTTP {response.status_code}")
+            log.warning("Finnhub %s refused: HTTP %s", path, response.status_code)
+            raise ProviderError("rate limited" if response.status_code == 429 else f"HTTP {response.status_code}")
         return data if isinstance(data, dict) else {}
 
     def _quote(self, symbol: str, profile: dict) -> dict | None:
