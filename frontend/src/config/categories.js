@@ -1,36 +1,37 @@
 import {
   Apple, BookOpen, Briefcase, Bus, Car, Clapperboard, Coffee, Dumbbell, Gamepad2, Gift,
-  GraduationCap, HeartPulse, House, Lightbulb, PawPrint, Pill, Pizza, Plane, Puzzle, Receipt, Repeat,
-  Shirt, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Utensils, Wifi, Wine, Wrench,
+  GraduationCap, HeartPulse, House, Landmark, Lightbulb, PawPrint, Pill, Pizza, Plane, Puzzle, Receipt, Repeat,
+  Shield, Shirt, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Utensils, Wifi, Wine, Wrench,
 } from 'lucide-react'
 
-// Every category's look, in one place: an emoji shown by default (the first of `emoji`;
-// the rest appear in the import reveal), a lucide icon for places that want a line icon,
-// an accent colour and a short line for the import reveal.
+// Every category's look, in one place: its own lucide line icon (shown on a tile tinted with
+// its colour) and an accent colour. Emoji appear only when a user picks one themselves.
 // Names match case-insensitively, through SYNONYMS too; anything else gets FALLBACK.
 // Colours are the validated chart series (index.css), so a category has the same colour
 // in badges and charts (see utils/colors.js for how clashes are avoided).
 export const CATEGORIES = {
-  Groceries: { icon: Apple, color: 'var(--series-3)', emoji: ['🍎', '🍌', '🥦'], line: 'Fruit, veg and the weekly shop' },
-  Food: { icon: Utensils, color: 'var(--series-1)', emoji: ['🍔', '🍕', '🍜'], line: 'Meals out and takeaways' },
-  Coffee: { icon: Coffee, color: 'var(--series-1)', emoji: ['☕', '🥐', '🧁'], line: 'Small cups, adding up' },
-  Rent: { icon: House, color: 'var(--series-4)', emoji: ['🏠', '🔑', '🛋️'], line: 'A roof over your head' },
-  Bills: { icon: Lightbulb, color: 'var(--series-5)', emoji: ['💡', '🔌', '🧾'], line: 'Keeping the lights on' },
-  Phone: { icon: Smartphone, color: 'var(--series-5)', emoji: ['📱', '📶', '🌐'], line: 'Staying connected' },
-  Transport: { icon: Car, color: 'var(--series-2)', emoji: ['🚗', '🚌', '⛽'], line: 'Getting around town' },
-  Travel: { icon: Plane, color: 'var(--series-6)', emoji: ['✈️', '🧳', '🗺️'], line: 'Trips further afield' },
-  Shopping: { icon: ShoppingBag, color: 'var(--series-7)', emoji: ['🛍️', '👗', '👟'], line: 'Clothes, shoes and treats' },
-  Gym: { icon: Dumbbell, color: 'var(--series-2)', emoji: ['🏋️', '💪', '🥇'], line: 'Lifting, running, getting stronger' },
-  Health: { icon: Pill, color: 'var(--series-3)', emoji: ['💊', '🩺', '❤️'], line: 'Looking after yourself' },
-  Entertainment: { icon: Clapperboard, color: 'var(--series-8)', emoji: ['🎬', '🎮', '🎟️'], line: 'Time off, well spent' },
-  Subscriptions: { icon: Repeat, color: 'var(--series-8)', emoji: ['📺', '🎧', '🔁'], line: 'Every month, like clockwork' },
-  Education: { icon: GraduationCap, color: 'var(--series-6)', emoji: ['📚', '🎓', '✏️'], line: 'Learning something new' },
-  Gifts: { icon: Gift, color: 'var(--series-7)', emoji: ['🎁', '💐', '🎉'], line: 'For the people you like' },
-  Pets: { icon: PawPrint, color: 'var(--series-4)', emoji: ['🐾', '🐶', '🐱'], line: 'Treats for the furry ones' },
-  Other: { icon: Puzzle, color: 'var(--series-other)', emoji: ['🧩', '📦', '🔖'], line: 'Everything else' },
+  Groceries: { icon: Apple, color: 'var(--series-3)' },
+  Food: { icon: Utensils, color: 'var(--series-1)' },
+  Coffee: { icon: Coffee, color: 'var(--series-1)' },
+  Rent: { icon: House, color: 'var(--series-4)' },
+  Bills: { icon: Lightbulb, color: 'var(--series-5)' },
+  Phone: { icon: Smartphone, color: 'var(--series-5)' },
+  Transport: { icon: Car, color: 'var(--series-2)' },
+  Travel: { icon: Plane, color: 'var(--series-6)' },
+  Shopping: { icon: ShoppingBag, color: 'var(--series-7)' },
+  Gym: { icon: Dumbbell, color: 'var(--series-2)' },
+  Health: { icon: Pill, color: 'var(--series-3)' },
+  Entertainment: { icon: Clapperboard, color: 'var(--series-8)' },
+  Subscriptions: { icon: Repeat, color: 'var(--series-8)' },
+  Education: { icon: GraduationCap, color: 'var(--series-6)' },
+  Gifts: { icon: Gift, color: 'var(--series-7)' },
+  Pets: { icon: PawPrint, color: 'var(--series-4)' },
+  Insurance: { icon: Shield, color: 'var(--series-5)' },
+  Loans: { icon: Landmark, color: 'var(--series-6)' },
+  Other: { icon: Puzzle, color: 'var(--series-other)' },
 }
 
-export const FALLBACK = { icon: Sparkles, color: 'var(--series-other)', emoji: ['✨'], line: 'A new category' }
+export const FALLBACK = { icon: Sparkles, color: 'var(--series-other)' }
 
 // Other names people use for the same thing (lower case, singular).
 const SYNONYMS = {
@@ -39,7 +40,7 @@ const SYNONYMS = {
   Food: ['dining', 'restaurant', 'eating out', 'takeaway', 'take away', 'meal', 'lunch', 'dinner',
     'breakfast', 'fast food', 'deliveroo', 'just eat', 'uber eats'],
   Coffee: ['cafe', 'café', 'coffee shop', 'starbucks', 'costa', 'pret'],
-  Rent: ['housing', 'home', 'mortgage', 'accommodation'],
+  Rent: ['housing', 'home', 'accommodation'],
   Bills: ['bill', 'utility', 'utilities', 'electricity', 'gas', 'water', 'council tax', 'energy'],
   Phone: ['mobile', 'phone bill', 'internet', 'broadband', 'wifi', 'sim'],
   Transport: ['transportation', 'commute', 'taxi', 'uber', 'fuel', 'petrol', 'diesel', 'car', 'parking',
@@ -56,6 +57,8 @@ const SYNONYMS = {
   Education: ['school', 'tuition', 'course', 'book', 'university', 'learning', 'stationery'],
   Gifts: ['gift', 'present', 'donation', 'charity', 'birthday'],
   Pets: ['pet', 'dog', 'cat', 'vet', 'pet food'],
+  Insurance: ['insurance', 'car insurance', 'home insurance', 'life insurance', 'health insurance'],
+  Loans: ['loan', 'mortgage', 'student loan', 'emi', 'credit card', 'debt', 'repayment', 'finance'],
   Other: ['misc', 'miscellaneous', 'uncategorised', 'uncategorized', 'general'],
 }
 
@@ -79,7 +82,7 @@ export function categoryTheme(name) {
 // Icons offered in the picker for a user's own choice, stored as "lucide:<name>".
 export const ICON_CHOICES = {
   apple: Apple, 'shopping-cart': ShoppingCart, utensils: Utensils, pizza: Pizza, coffee: Coffee, wine: Wine,
-  house: House, lightbulb: Lightbulb, wifi: Wifi, smartphone: Smartphone, bus: Bus, car: Car,
+  house: House, landmark: Landmark, shield: Shield, lightbulb: Lightbulb, wifi: Wifi, smartphone: Smartphone, bus: Bus, car: Car,
   plane: Plane, clapperboard: Clapperboard, 'gamepad-2': Gamepad2, 'shopping-bag': ShoppingBag,
   shirt: Shirt, 'heart-pulse': HeartPulse, pill: Pill, dumbbell: Dumbbell, 'graduation-cap': GraduationCap,
   'book-open': BookOpen, repeat: Repeat, gift: Gift, 'paw-print': PawPrint, briefcase: Briefcase,
@@ -101,13 +104,14 @@ export function categoryGlyph(name, custom) {
   } else if (custom) {
     return { emoji: custom }
   }
-  // A recognisable character (🏋️, 🍎, 🛍️...) by default: friendlier than line icons, and
-  // categories that sound alike (Groceries vs Shopping) still look clearly different.
-  return { emoji: categoryTheme(name).emoji[0] }
+  // A clean line icon by default: each category has its own distinct icon and colour
+  // (Groceries = apple, Shopping = bag, Gym = dumbbell, Health = pill...).
+  return { Icon: categoryTheme(name).icon }
 }
 
-// A plain-text marker for places that can't show components (<option> labels, alerts).
+// A plain-text marker for places that can't show components (<option> labels, alerts):
+// only the user's own emoji, if they picked one; otherwise nothing, for a clean look.
 export function categoryEmoji(name, custom) {
   if (custom && !custom.startsWith('lucide:')) return custom
-  return categoryTheme(name).emoji[0]
+  return ''
 }

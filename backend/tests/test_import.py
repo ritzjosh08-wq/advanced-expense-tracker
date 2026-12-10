@@ -53,8 +53,10 @@ def test_import_signed_amounts_skips_income(client):
     result = upload(client, csv_text).json()
 
     assert result["imported"] == 2
-    assert [r["category"] for r in result["rows"]] == ["Uncategorised", "Uncategorised"]
-    assert all(r["category_source"] == "default" for r in result["rows"])
+    assert [(r["category"], r["category_source"]) for r in result["rows"]] == [
+        ("Groceries", "merchant"),
+        ("Transport", "merchant"),
+    ]
     assert result["skipped"] == [{"row": 3, "reason": "Money in (income), not an expense"}]
     assert len(client.get("/expenses").json()) == 2
 
@@ -158,7 +160,7 @@ def test_import_qif(client):
 
     assert [(r["note"], r["category"], r["category_source"]) for r in result["rows"]] == [
         ("TESCO STORES", "Food", "file"),
-        ("TFL TRAVEL CHARGE", "Uncategorised", "default"),
+        ("TFL TRAVEL CHARGE", "Transport", "merchant"),
     ]
     assert result["rows"][0]["expense_date"] == "2026-12-02"
     assert [s["reason"] for s in result["skipped"]] == [
@@ -324,3 +326,121 @@ def test_bad_chosen_categories_are_rejected(client, bad):
     )
 
     assert response.status_code == 422
+
+
+# ---------- Categories from merchant names ----------
+
+
+def test_merchant_rules_categorise_rows_without_a_category(client):
+    csv_text = (
+        "Date,Description,Amount\n"
+        "01/12/2026,TESCO STORES 2041,-34.12\n"
+        "02/12/2026,UBER EATS ORDER,-18.00\n"
+        "03/12/2026,PUREGYM LIVERPOOL,-24.99\n"
+        "04/12/2026,NETFLIX.COM,-10.99\n"
+        "05/12/2026,MYSTERY SHOP,-5.00\n"
+    )
+
+    rows = upload(client, csv_text, dry_run=True).json()["rows"]
+
+    assert [(r["category"], r["category_source"]) for r in rows] == [
+        ("Groceries", "merchant"),
+        ("Food", "merchant"),
+        ("Gym", "merchant"),
+        ("Subscriptions", "merchant"),
+        ("Uncategorised", "default"),
+    ]
+
+
+def test_the_users_own_choice_for_a_merchant_is_remembered(client, make_expense):
+    make_expense(note="TESCO STORES 2041", category="Food", expense_date="2026-11-01")
+
+    rows = upload(
+        client, "Date,Description,Amount\n02/12/2026,TESCO STORES 0099,-12.00\n", dry_run=True
+    ).json()["rows"]
+
+    assert (rows[0]["category"], rows[0]["category_source"]) == ("Food", "history")
+
+
+def test_file_category_column_beats_merchant_rules(client):
+    rows = upload(
+        client, "Date,Description,Amount,Category\n02/12/2026,TESCO,-12.00,Household\n", dry_run=True
+    ).json()["rows"]
+
+    assert (rows[0]["category"], rows[0]["category_source"]) == ("Household", "file")
+
+
+# ---------- Excel ----------
+
+
+def _xlsx(rows) -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    for row in rows:
+        workbook.active.append(row)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def test_import_excel_with_title_rows(client):
+    from datetime import datetime
+
+    raw = _xlsx([
+        ["Monzo statement"],
+        ["Account 12345678"],
+        [],
+        ["Date", "Description", "Money Out", "Money In", "Category"],
+        [datetime(2026, 12, 1), "TESCO STORES", 34.12, None, None],
+        [datetime(2026, 12, 2), "SALARY", None, 2450.00, None],
+        [datetime(2026, 12, 3), "LANDLORD", 650, None, "Rent"],
+    ])
+
+    response = client.post(
+        "/expenses/import",
+        params={"dry_run": True},
+        files={"file": ("statement.xlsx", raw, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+
+    result = response.json()
+    assert response.status_code == 200, result
+    assert [(r["expense_date"], r["amount"], r["note"], r["category"]) for r in result["rows"]] == [
+        ("2026-12-01", "34.12", "TESCO STORES", "Groceries"),
+        ("2026-12-03", "650.00", "LANDLORD", "Rent"),
+    ]
+    assert result["skipped"] == [{"row": 6, "reason": "Money in (income), not an expense"}]
+
+
+def test_old_xls_files_get_a_clear_message(client):
+    response = client.post(
+        "/expenses/import",
+        files={"file": ("statement.xls", b"\xd0\xcf\x11\xe0", "application/vnd.ms-excel")},
+    )
+
+    assert response.status_code == 422
+    assert ".xlsx" in response.json()["detail"]
+
+
+def test_pdf_statement_year_ignores_numbers_that_look_like_years():
+    from app.importer import _statement_year
+
+    text = "Statement period: 1 to 7 December 2026\n02 Dec  TESCO STORES 2041  34.12\n"
+    assert _statement_year(text) == 2026
+
+
+def test_pdf_statement_year_prefers_numeric_dates_over_store_numbers():
+    from app.importer import _statement_year
+
+    text = "Printed 01/12/2026\n02 Dec TESCO STORES 2041 34.12\n03 Dec TESCO STORES 2041 5.00\n"
+    assert _statement_year(text) == 2026
+
+
+def test_pdf_statement_year_never_uses_a_future_store_number():
+    from datetime import date
+
+    from app.importer import _statement_year
+
+    assert _statement_year("02 Dec TESCO STORES 2041 34.12\n") == date.today().year

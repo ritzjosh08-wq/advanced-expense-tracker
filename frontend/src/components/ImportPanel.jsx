@@ -9,7 +9,7 @@ const UNCATEGORISED = 'Uncategorised'
 const cellInput =
   'w-full min-w-32 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-fg focus:border-accent focus:outline-none'
 
-// Upload a statement (CSV, PDF, QIF/MIF or OFX), set categories in the preview, then import.
+// Upload a statement (CSV, Excel, PDF, QIF/MIF or OFX), set categories in the preview, then import.
 export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, categories = [], onPreview, onImport }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
@@ -126,7 +126,7 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, categor
         <h2 id="import-heading" className="text-lg font-semibold text-fg">
           Import statement
         </h2>
-        <span className="text-xs text-fg-subtle">PDF, CSV, QIF, OFX</span>
+        <span className="text-xs text-fg-subtle">PDF, CSV, Excel, QIF, OFX</span>
       </div>
 
       <datalist id="import-category-options">
@@ -139,7 +139,7 @@ export default function ImportPanel({ baseCurrency = 'GBP', colors = {}, categor
         ref={inputRef}
         type="file"
         aria-label="Statement file"
-        accept=".csv,.pdf,.qif,.mif,.ofx,.qfx,text/csv,application/pdf"
+        accept=".csv,.xlsx,.pdf,.qif,.mif,.ofx,.qfx,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={handleFile}
         disabled={busy}
         className="block w-full text-sm text-fg-muted file:mr-4 file:rounded-md file:border-0 file:bg-accent file:px-4 file:py-2 file:font-medium file:text-accent-ink hover:file:bg-accent-strong"

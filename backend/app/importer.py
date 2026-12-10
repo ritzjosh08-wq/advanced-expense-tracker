@@ -3,6 +3,7 @@
 Supported files (``parse_file`` picks the reader from the content and file name):
 
 * CSV  - bank statement exports (this section)
+* XLSX - Excel workbooks (first sheet, read like a CSV)
 * QIF  - Quicken Interchange Format, exported by Quicken and Microsoft Money
          (files named .mif are read as QIF too)
 * OFX / QFX - Open Financial Exchange, the other Microsoft Money / Quicken export
@@ -152,6 +153,28 @@ def parse_csv(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
     except csv.Error:
         dialect = csv.excel
     rows = list(csv.reader(io.StringIO(text), dialect))
+    return parse_table(rows)
+
+
+def _header_index(rows: list[list[str]]) -> int:
+    """The header row: the first of the top 20 rows naming a date and an amount column.
+
+    Bank exports (Excel ones especially) often start with a title, account number or
+    blank lines before the real column headings.
+    """
+    for index, values in enumerate(rows[:20]):
+        if _find(values, DATE_COLUMNS) is not None and (
+            _find(values, AMOUNT_COLUMNS) is not None or _find(values, DEBIT_COLUMNS) is not None
+        ):
+            return index
+    return 0
+
+
+def parse_table(rows: list[list[str]]) -> tuple[list[ParsedRow], list[SkippedRow]]:
+    """Rows of cells (from a CSV or a spreadsheet) with a header row somewhere at the top."""
+    start = _header_index(rows)
+    first_line = start + 1  # 1-based line number of the header in the file
+    rows = rows[start:]
 
     headers = rows[0] if rows else []
     date_col = _find(headers, DATE_COLUMNS)
@@ -184,7 +207,7 @@ def parse_csv(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
 
     parsed: list[ParsedRow] = []
     skipped: list[SkippedRow] = []
-    for line, values in enumerate(rows[1:], start=2):
+    for line, values in enumerate(rows[1:], start=first_line + 1):
         if not any(v.strip() for v in values):
             continue
 
@@ -230,6 +253,43 @@ def parse_csv(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
             )
         )
     return parsed, skipped
+
+
+# ---------- Excel (.xlsx) ----------
+
+
+def _cell_text(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, float):
+        return format(Decimal(repr(value)), "f")
+    return str(value).strip()
+
+
+def parse_xlsx(raw: bytes) -> tuple[list[ParsedRow], list[SkippedRow]]:
+    """The first sheet of an Excel workbook, read like a CSV (header row found automatically)."""
+    from openpyxl import load_workbook
+    from zipfile import BadZipFile
+
+    try:
+        workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except (BadZipFile, KeyError, ValueError, OSError) as error:
+        raise ImportFileError("This Excel file couldn't be read. Save it as .xlsx or CSV and try again.") from error
+    try:
+        sheet = workbook.worksheets[0]
+        rows = [
+            [_cell_text(value) for value in row]
+            for row in sheet.iter_rows(values_only=True, max_row=MAX_ROWS + 25)
+        ]
+    finally:
+        workbook.close()
+    if not any(any(cell for cell in row) for row in rows):
+        raise ImportFileError("The spreadsheet is empty.")
+    return parse_table(rows)
 
 
 # ---------- Shared ----------
@@ -412,9 +472,25 @@ def _pdf_text(raw: bytes) -> str:
     return "\n".join(pages)
 
 
+_MONTH_YEAR = re.compile(
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+(20\d{2})\b", re.I
+)
+_NUMERIC_DATE_YEAR = re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-](20\d{2})\b")
+
+
 def _statement_year(text: str) -> int:
-    years = [int(y) for y in re.findall(r"\b(20\d{2})\b", text)]
-    return max(set(years), key=years.count) if years else date.today().year
+    """The year of a statement whose rows show only day and month ("01 Dec").
+
+    Years written as part of a date ("December 2026", "01/12/2026") count first, so numbers
+    that merely look like years (a store number such as "TESCO STORES 2041") are ignored.
+    Failing that, any plausible year (not in the future), else the current year.
+    """
+    this_year = date.today().year
+    for found in (_MONTH_YEAR.findall(text) + _NUMERIC_DATE_YEAR.findall(text), re.findall(r"\b(20\d{2})\b", text)):
+        years = [int(y) for y in found if 2000 <= int(y) <= this_year + 1]
+        if years:
+            return max(set(years), key=years.count)
+    return this_year
 
 
 def _pdf_date(text: str, year: int) -> date | None:
@@ -548,6 +624,20 @@ _CODE_BY_NUMBER = re.compile(r"\b([A-Z]{3})\s?-?\(?\d|\d\)?\s?([A-Z]{3})\b")
 
 
 def _file_text(raw: bytes, filename: str | None) -> str:
+    if raw[:4] == b"PK\x03\x04":  # Excel: read its cells as tab-separated text
+        try:
+            from openpyxl import load_workbook
+
+            workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+            try:
+                return "\n".join(
+                    "\t".join(_cell_text(v) for v in row)
+                    for row in workbook.worksheets[0].iter_rows(values_only=True, max_row=500)
+                )
+            finally:
+                workbook.close()
+        except Exception:
+            return ""
     if raw[:5] == b"%PDF-" or (filename or "").lower().endswith(".pdf"):
         try:
             return _pdf_text(raw)
@@ -582,13 +672,17 @@ def detect_currency(raw: bytes, filename: str | None = None) -> str | None:
 
 # ---------- Choosing the reader ----------
 
-SUPPORTED = "CSV, PDF, QIF (Quicken / Microsoft Money; .mif files too) or OFX/QFX"
+SUPPORTED = "CSV, Excel (.xlsx), PDF, QIF (Quicken / Microsoft Money; .mif files too) or OFX/QFX"
 
 
 def parse_file(raw: bytes, filename: str | None) -> tuple[list[ParsedRow], list[SkippedRow]]:
     name = (filename or "").lower()
     head = raw[:2048].lstrip(b"\xef\xbb\xbf \t\r\n").upper()
 
+    if name.endswith(".xls"):
+        raise ImportFileError("Old .xls files aren't supported. In Excel, save it as .xlsx or CSV.")
+    if raw[:4] == b"PK\x03\x04" or name.endswith((".xlsx", ".xlsm")):
+        return parse_xlsx(raw)
     if head.startswith(b"%PDF") or name.endswith(".pdf"):
         if not head.startswith(b"%PDF"):
             raise ImportFileError("This file is named .pdf but isn't a PDF.")

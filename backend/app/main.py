@@ -20,6 +20,7 @@ from app.routers import (
     categories,
     currencies,
     dashboard,
+    expected,
     expenses,
     insights,
     market,
@@ -70,6 +71,7 @@ app.include_router(assistant.router)
 app.include_router(banking.router)
 app.include_router(market.router)
 app.include_router(dashboard.router)
+app.include_router(expected.router)
 
 
 @app.exception_handler(InvalidAmountError)

@@ -61,6 +61,9 @@ of realistic sample data, with no sign-up needed. You can also register your own
   - *Forecast:* next month's spending with 80% and 95% prediction intervals, from whichever of
     trend, average or exponential smoothing wins a backtest, compared with a naive forecast
   - *Anomaly detection:* an IsolationForest flags unusually large expenses and says why
+    ("3.2× your usual Shopping spend (£24 avg)"); rent, bills and other fixed costs, recurring
+    payments and anything you mark as **expected** (just once, or always for a merchant or
+    category, with Undo) are left out
   - *Spending persona:* KMeans clusters learned from a synthetic population
   - *Savings plan:* income minus forecast, plus category-by-category cut-backs
 - **Ask your data:** ask questions in plain English ("what were my biggest purchases this
@@ -286,6 +289,10 @@ docs: [`/docs`](https://ritvik-expense-api.onrender.com/docs).
 | GET | `/budgets/status` | Spending vs. each budget; `?month=YYYY-MM` (default: this month) |
 | GET | `/ml/forecast` | Next month's predicted spending, 80% / 95% intervals and the backtest |
 | GET | `/ml/anomalies` | Unusually large expenses with reasons (`?limit=`, up to 100) |
+| POST | `/expenses/{id}/expected` | Mark as expected: `{scope: "this" \| "merchant" \| "category", label?}` |
+| DELETE | `/expenses/{id}/expected` | Undo (`?scope=this\|merchant\|category\|all`, default all) |
+| GET | `/insights/expected-rules` | Your "always expected" rules and essential categories |
+| PUT | `/insights/expected-rules` | `{remove_rule_ids?, essential_categories?, reset_essential_categories?}` |
 | GET | `/ml/persona` | Your spending persona and how you compare with it |
 | GET | `/assistant/status` | Whether "Ask your data" is switched on (public) |
 | POST | `/assistant/ask` | `{question, history}` → `{answer, tools_used}`; rate-limited per user |
@@ -330,6 +337,12 @@ dataset (300 people, 116k expenses). The original plain-Python models in
   currency. An expense is shown when the forest isolates it (1% contamination) *and* it is at
   least 1.5x the category's usual amount, with its reasons. Precision on planted anomalies:
   0.45 vs 0.17 for the earlier z-score rule, at 96% recall. Under 30 expenses the z-score rule is used.
+  Plain rules then drop what isn't really a surprise: essential categories (Rent, Mortgage,
+  Bills, Phone, Subscriptions, Education, Insurance, Loans; editable per user), recurring
+  payments (same merchant, amount within 15%, weekly/fortnightly/monthly, at least twice),
+  expenses with too little history (under 5 others in the category or under 60 days), and
+  anything marked as expected. Each expense is compared with the same merchant first (3+
+  earlier payments), else its category.
 - **Spending persona** (`personas.py`): each person becomes 12 currency-free numbers (category
   shares, monthly spend, purchases a month, weekend and foreign-currency shares). KMeans (k=6,
   chosen by silhouette, 0.71) is fitted on 300 synthetic people from six archetypes, and you are

@@ -136,7 +136,7 @@ def test_anomaly_reasons_explain_the_finding():
     assert [f.expense_id for f in found] == [99]
     assert found[0].method == "isolation_forest"
     assert found[0].reasons == [
-        "33.3× your typical Food expense",
+        "33.3× your usual Food spend (£12 avg)",
         "Your largest Food expense",
         "The only payment to Le Gourmet",
         "Paid in EUR",

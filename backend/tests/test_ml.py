@@ -82,9 +82,10 @@ def test_forecast_endpoint(client, make_expense):
 
 
 def test_anomalies_endpoint(client, make_expense):
-    for amount in [10, 12, 11, 9, 13]:
-        make_expense(amount=amount, category="Food")
-    big = make_expense(amount=150, category="Food", note="Big shop")
+    # Enough history: 5 earlier Food expenses over more than 60 days.
+    for amount, day in zip([10, 12, 11, 9, 13], ["2026-09-01", "2026-09-20", "2026-10-10", "2026-10-30", "2026-11-15"]):
+        make_expense(amount=amount, category="Food", expense_date=day)
+    big = make_expense(amount=150, category="Food", note="Big shop", expense_date="2026-12-01")
 
     data = client.get("/ml/anomalies").json()
 

@@ -69,6 +69,10 @@ class ExpenseOut(BaseModel):
     expense_date: date
     created_at: datetime
     category: CategoryOut
+    # "This is expected": set on the expense itself, or by one of the user's rules.
+    expected: bool = False
+    expected_label: str | None = None
+    expected_scope: Literal["this", "merchant", "category"] | None = None
 
 
 class ExpenseUpdate(BaseModel):
@@ -199,7 +203,7 @@ class ImportedRow(BaseModel):
     base_amount: Decimal  # converted at the rate on expense_date
     category: str
     note: str | None
-    category_source: Literal["chosen", "file", "default"]
+    category_source: Literal["chosen", "file", "history", "merchant", "default"]
 
 
 class SkippedRow(BaseModel):
@@ -559,3 +563,47 @@ class Dashboard(BaseModel):
     alerts_report: BudgetReport  # this month, for the "close to budget" banner
     forecast: Forecast
     savings: SavingsPlan
+
+
+# ---------- "This is expected" ----------
+
+ExpectedScope = Literal["this", "merchant", "category"]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+
+
+class ExpectedIn(BaseModel):
+    """Mark an expense as expected: just this one, or always for its merchant or category."""
+
+    label: Label | None = None
+    scope: ExpectedScope = "this"
+
+
+class ExpectedRuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: Literal["merchant", "category"]
+    value: str
+    label: str | None
+    created_at: datetime
+
+
+class ExpectedResult(BaseModel):
+    expense_id: int
+    scope: ExpectedScope
+    rule: ExpectedRuleOut | None = None
+
+
+class ExpectedSettings(BaseModel):
+    rules: list[ExpectedRuleOut]
+    essential_categories: list[str]
+    default_essential_categories: list[str]
+
+
+class ExpectedSettingsUpdate(BaseModel):
+    """Remove rules and/or replace the essential-category list (null: back to the default)."""
+
+    remove_rule_ids: list[int] = Field(default_factory=list, max_length=500)
+    essential_categories: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]] | None = Field(default=None, max_length=100)
+    reset_essential_categories: bool = False
+

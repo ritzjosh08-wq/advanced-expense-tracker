@@ -57,7 +57,7 @@ def test_dashboard_needs_sign_in(anon_client):
 def test_anomalies_are_computed_once_until_the_data_changes(client, make_expense, monkeypatch):
     calls = []
     real_find = anomaly_model.find
-    monkeypatch.setattr(anomaly_model, "find", lambda items: calls.append(1) or real_find(items))
+    monkeypatch.setattr(anomaly_model, "find", lambda items, **kw: calls.append(1) or real_find(items, **kw))
     make_expense(amount=10)
 
     client.get("/ml/anomalies", params={"limit": 5})

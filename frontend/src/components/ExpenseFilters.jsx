@@ -23,7 +23,7 @@ export default function ExpenseFilters({ filters, categories, onChange }) {
           <option value="">All</option>
           {categories.map((c) => (
             <option key={c.id} value={c.name}>
-              {categoryEmoji(c.name, customFor(c.name))} {c.name}
+              {[categoryEmoji(c.name, customFor(c.name)), c.name].filter(Boolean).join(' ')}
             </option>
           ))}
         </select>

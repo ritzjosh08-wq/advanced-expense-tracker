@@ -23,7 +23,8 @@ import anthropic
 from sqlalchemy.orm import Session
 
 from app import crud
-from app.analytics import anomalies, forecasting
+from app import results as cached_results
+from app.analytics import forecasting
 from app.currencies import format_money
 from app.models import User
 
@@ -241,17 +242,13 @@ def _forecast(db: Session, user: User, args: dict) -> dict:
 
 
 def _unusual(db: Session, user: User, args: dict) -> dict:
-    expenses = {e.id: e for e in crud.list_expenses(db, user.id)}
-    found = anomalies.find([
-        anomalies.Item(e.id, e.category.name, e.amount, e.note, e.currency, user.base_currency)
-        for e in expenses.values()
-    ])
+    """The same list as the Unusual expenses card (expected items and fixed costs left out)."""
     return {
         "unusual": [
-            {"date": expenses[f.expense_id].expense_date, "note": expenses[f.expense_id].note,
-             "category": expenses[f.expense_id].category.name,
-             "amount": expenses[f.expense_id].amount, "usually": f.typical, "reasons": f.reasons}
-            for f in found[:10]
+            {"date": a["expense"]["expense_date"], "note": a["expense"]["note"],
+             "category": a["expense"]["category"]["name"], "amount": a["expense"]["amount"],
+             "usually": a["typical"], "reasons": a["reasons"]}
+            for a in cached_results.anomalies(db, user, 10)
         ]
     }
 

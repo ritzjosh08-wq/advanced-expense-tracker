@@ -8,13 +8,14 @@ from decimal import Decimal
 from sqlalchemy import Select, delete, extract, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app import exchange, importer, ml, schemas
+from app import exchange, importer, merchants, ml, schemas
 from app.currencies import check_places, quantum, round_money
 from app.models import (
     BankConnection,
     Budget,
     Category,
     CategoryIcon,
+    ExpectedRule,
     Expense,
     PasswordResetToken,
     Trade,
@@ -32,7 +33,7 @@ def reset_user_data(db: Session, user: User) -> None:
 
     Only reachable when ALLOW_DATA_RESET=true. Remove before going live for real.
     """
-    for model in (Expense, Budget, Trade, WatchlistItem, CategoryIcon, BankConnection):
+    for model in (Expense, Budget, Trade, WatchlistItem, CategoryIcon, BankConnection, ExpectedRule):
         db.execute(delete(model).where(model.user_id == user.id))
     # Bulk deletes skip the cache hook, so move the user's data version on by hand.
     db.execute(update(User).where(User.id == user.id).values(data_version=User.data_version + 1))
@@ -235,6 +236,87 @@ def get_expense(db: Session, user_id: int, expense_id: int) -> Expense | None:
     )
 
 
+# ---------- "This is expected" ----------
+
+
+def expected_rule_kind(scope: str) -> str | None:
+    return {"merchant": "merchant", "category": "category"}.get(scope)
+
+
+def _rule_value(expense: Expense, kind: str) -> str:
+    from app.analytics.anomalies import merchant_key
+
+    return merchant_key(expense.note) if kind == "merchant" else expense.category.name.strip().lower()
+
+
+def list_expected_rules(db: Session, user_id: int) -> list[ExpectedRule]:
+    return list(db.scalars(
+        select(ExpectedRule).where(ExpectedRule.user_id == user_id).order_by(ExpectedRule.created_at, ExpectedRule.id)
+    ))
+
+
+def mark_expected(
+    db: Session, user: User, expense: Expense, scope: str, label: str | None
+) -> ExpectedRule | None:
+    """Mark one expense as expected, or add a rule for its merchant or category.
+
+    Raises ValueError when a merchant rule is asked for an expense without a description.
+    """
+    label = label or None
+    kind = expected_rule_kind(scope)
+    if kind is None:
+        expense.expected = True
+        expense.expected_label = label
+        db.commit()
+        return None
+    value = _rule_value(expense, kind)
+    if not value:
+        raise ValueError("This expense has no description to recognise its merchant by")
+    rule = db.scalar(select(ExpectedRule).where(
+        ExpectedRule.user_id == user.id, ExpectedRule.kind == kind, ExpectedRule.value == value
+    ))
+    if rule is None:
+        rule = ExpectedRule(user_id=user.id, kind=kind, value=value, label=label)
+        db.add(rule)
+    elif label:
+        rule.label = label
+    db.commit()
+    db.refresh(rule)
+    return rule
+
+
+def unmark_expected(db: Session, user: User, expense: Expense, scope: str) -> None:
+    """Undo: clear the expense's own flag and/or the merchant or category rule it matches."""
+    if scope in ("this", "all"):
+        expense.expected = False
+        expense.expected_label = None
+    kinds = ["merchant", "category"] if scope == "all" else [k for k in [expected_rule_kind(scope)] if k]
+    for kind in kinds:
+        value = _rule_value(expense, kind)
+        if value:
+            for rule in db.scalars(select(ExpectedRule).where(
+                ExpectedRule.user_id == user.id, ExpectedRule.kind == kind, ExpectedRule.value == value
+            )):
+                db.delete(rule)
+    db.commit()
+
+
+def update_expected_settings(db: Session, user: User, data: schemas.ExpectedSettingsUpdate) -> None:
+    if data.remove_rule_ids:
+        for rule in db.scalars(select(ExpectedRule).where(
+            ExpectedRule.user_id == user.id, ExpectedRule.id.in_(data.remove_rule_ids)
+        )):
+            db.delete(rule)
+    if data.reset_essential_categories:
+        user.essential_categories = None
+    elif data.essential_categories is not None:
+        seen: dict[str, str] = {}
+        for name in data.essential_categories:
+            seen.setdefault(name.lower(), name)
+        user.essential_categories = list(seen.values())
+    db.commit()
+
+
 def _to_base(amount: Decimal, rate: Decimal, base_currency: str) -> Decimal:
     """Convert to the base currency, never below its smallest unit (amounts must be > 0)."""
     return max(round_money(amount * rate, base_currency), quantum(base_currency))
@@ -356,7 +438,9 @@ def import_expenses(
     """Parse a bank export (CSV, PDF, QIF, OFX) and create expenses; dry_run only previews.
 
     Each row's category is the one the user chose in the preview (`categories`, by row
-    number), else the file's category column, else "Uncategorised".
+    number), else the file's category column, else the category the user gave the same
+    merchant before, else the merchant keyword rules (app/merchants.py), else
+    "Uncategorised".
 
     The file's currency is `currency` if given, else the one found in the file, else the
     user's base currency; a CSV currency column overrides it row by row. Each row is
@@ -395,6 +479,18 @@ def import_expenses(
         ).all()
     )
 
+    # The category this user last gave each merchant (their own earlier choices win).
+    remembered: dict[str, str] = {}
+    history = db.execute(
+        select(Expense.note, Category.name)
+        .join(Expense.category)
+        .where(Expense.user_id == user.id, Expense.note.is_not(None), Category.name != DEFAULT_CATEGORY)
+        .order_by(Expense.expense_date, Expense.id)
+    ).all()
+    for note, name in history:
+        if merchant := merchants.merchant_key(note):
+            remembered[merchant] = name
+
     rows = []
     for item in valid:
         key = (item.expense_date, item.amount, item.currency, item.note)
@@ -408,6 +504,10 @@ def import_expenses(
             category, source = chosen.title(), "chosen"
         elif item.category and item.category.strip():
             category, source = item.category.strip().title(), "file"
+        elif remembered.get(merchants.merchant_key(item.note)):
+            category, source = remembered[merchants.merchant_key(item.note)], "history"
+        elif rule := merchants.category_for(item.note):
+            category, source = rule, "merchant"
         else:
             category, source = DEFAULT_CATEGORY, "default"
 

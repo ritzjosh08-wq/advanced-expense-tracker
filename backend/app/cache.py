@@ -19,11 +19,12 @@ from sqlalchemy import event, inspect, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.util import identity_key
 
-from app.models import Budget, Expense, User
+from app.models import Budget, ExpectedRule, Expense, User
 
 MAX_ENTRIES = int(os.getenv("RESULT_CACHE_SIZE") or 2000)
-# User fields that change computed results (savings use the income; amounts the currency).
-USER_FIELDS = {"monthly_income", "base_currency"}
+# User fields that change computed results (savings use the income; amounts the currency;
+# unusual expenses skip the essential categories).
+USER_FIELDS = {"monthly_income", "base_currency", "essential_categories"}
 
 
 class ResultCache:
@@ -63,7 +64,7 @@ results = ResultCache()
 def _changed_users(session: Session) -> set[int]:
     users: set[int] = set()
     for obj in chain(session.new, session.dirty, session.deleted):
-        if isinstance(obj, Expense | Budget):
+        if isinstance(obj, Expense | Budget | ExpectedRule):
             user_id = obj.user_id if obj.user_id is not None else getattr(obj.user, "id", None)
             if user_id is not None:
                 users.add(user_id)

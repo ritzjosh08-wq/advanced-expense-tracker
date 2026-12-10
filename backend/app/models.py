@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -39,6 +40,9 @@ class User(Base):
     base_currency: Mapped[str] = mapped_column(String(3), server_default="GBP")
     # Login tokens issued before this moment are rejected (set on password reset).
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Categories never shown as unusual expenses (rent, bills...). NULL: the default list
+    # in app.analytics.anomalies.DEFAULT_ESSENTIAL.
+    essential_categories: Mapped[list[str] | None] = mapped_column(JSON)
 
     expenses: Mapped[list["Expense"]] = relationship(back_populates="user")
     budgets: Mapped[list["Budget"]] = relationship(back_populates="user")
@@ -78,6 +82,9 @@ class Expense(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # Where a synced expense came from, e.g. "plaid:<transaction id>".
     external_id: Mapped[str | None] = mapped_column(String(255))
+    # The user said this expense is expected ("My rent"), so it is never shown as unusual.
+    expected: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
+    expected_label: Mapped[str | None] = mapped_column(String(60))
 
     category: Mapped["Category"] = relationship(back_populates="expenses")
     user: Mapped["User"] = relationship(back_populates="expenses")
@@ -196,3 +203,21 @@ class CategoryIcon(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
     icon: Mapped[str] = mapped_column(String(48))
+
+
+class ExpectedRule(Base):
+    """"Always treat this merchant / category as expected" for one user.
+
+    `kind` is "merchant" (value: app.analytics.anomalies.merchant_key of the description)
+    or "category" (value: the category name, lower case).
+    """
+
+    __tablename__ = "expected_rules"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "value", name="uq_expected_rules_user_kind_value"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    value: Mapped[str] = mapped_column(String(80))
+    label: Mapped[str | None] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

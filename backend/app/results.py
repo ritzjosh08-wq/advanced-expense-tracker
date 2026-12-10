@@ -15,7 +15,7 @@ from app import crud, exchange, ml, schemas
 from app.analytics import anomalies as anomaly_model
 from app.analytics import forecasting, personas
 from app.cache import results
-from app.models import Expense, User
+from app.models import Expense, ExpectedRule, User
 
 ANOMALY_LIMIT = 100  # the most any request may ask for; smaller limits slice this list
 
@@ -24,11 +24,41 @@ def _key(filters: dict) -> tuple:
     return tuple(sorted((k, v) for k, v in filters.items() if v))
 
 
+def expected_matcher(db: Session, user: User):
+    """A function telling whether an expense is expected: (scope, label) or None.
+
+    The expense's own flag wins over a merchant rule, which wins over a category rule.
+    """
+    rules = {(r.kind, r.value): r for r in db.scalars(select(ExpectedRule).where(ExpectedRule.user_id == user.id))}
+
+    def match(e: Expense) -> tuple[str, str | None] | None:
+        if e.expected:
+            return "this", e.expected_label
+        if rules:
+            merchant = anomaly_model.merchant_key(e.note)
+            if merchant and (rule := rules.get(("merchant", merchant))):
+                return "merchant", rule.label
+            if rule := rules.get(("category", e.category.name.strip().lower())):
+                return "category", rule.label
+        return None
+
+    return match
+
+
+def expense_out(e: Expense, match) -> dict:
+    data = schemas.ExpenseOut.model_validate(e).model_dump()
+    found = match(e)
+    data["expected"] = found is not None
+    data["expected_scope"], data["expected_label"] = found if found else (None, None)
+    return data
+
+
 def expenses(db: Session, user: User, **filters) -> list[dict]:
-    return results.get(user, "expenses", _key(filters), lambda: [
-        schemas.ExpenseOut.model_validate(e).model_dump()
-        for e in crud.list_expenses(db, user.id, **filters)
-    ])
+    def compute() -> list[dict]:
+        match = expected_matcher(db, user)
+        return [expense_out(e, match) for e in crud.list_expenses(db, user.id, **filters)]
+
+    return results.get(user, "expenses", _key(filters), compute)
 
 
 def summary(db: Session, user: User, **filters) -> dict:
@@ -65,8 +95,9 @@ def savings(db: Session, user: User) -> dict:
 
 
 def anomalies(db: Session, user: User, limit: int) -> list[dict]:
-    """Unusually large expenses (IsolationForest). Fitting the model is the slowest thing
-    the API does, so the full list is cached and each request takes what it needs."""
+    """Unusually large, unplanned expenses (app.analytics.anomalies). Fitting the model is
+    the slowest thing the API does, so the full list is cached (per data version, which
+    expected flags and rules move on too) and each request takes what it needs."""
 
     def compute() -> list[dict]:
         rows = {
@@ -75,10 +106,15 @@ def anomalies(db: Session, user: User, limit: int) -> list[dict]:
                 select(Expense).options(selectinload(Expense.category)).where(Expense.user_id == user.id)
             )
         }
-        found = anomaly_model.find([
-            anomaly_model.Item(e.id, e.category.name, e.amount, e.note, e.currency, user.base_currency)
-            for e in rows.values()
-        ])
+        match = expected_matcher(db, user)
+        found = anomaly_model.find(
+            [
+                anomaly_model.Item(e.id, e.category.name, e.amount, e.note, e.currency,
+                                   user.base_currency, e.expense_date, match(e) is not None)
+                for e in rows.values()
+            ],
+            essential=user.essential_categories,
+        )
         return [
             schemas.Anomaly(
                 expense=schemas.ExpenseOut.model_validate(rows[a.expense_id]),

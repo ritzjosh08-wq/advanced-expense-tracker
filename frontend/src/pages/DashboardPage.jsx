@@ -9,6 +9,7 @@ import CurrencySelect from '../components/CurrencySelect'
 import ExpenseFilters from '../components/ExpenseFilters'
 import ExpenseForm from '../components/ExpenseForm'
 import ExpenseList from '../components/ExpenseList'
+import ExpectedSettings from '../components/ExpectedSettings'
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { AnomaliesCard, ForecastCard, PersonaCard } from '../components/InsightCards'
@@ -17,8 +18,10 @@ import NetWorthCard from '../components/NetWorthCard'
 import SavingsCard from '../components/SavingsCard'
 import { CardSkeleton, OverviewSkeleton } from '../components/Skeleton'
 import SummaryCards from '../components/SummaryCards'
+import Toast from '../components/Toast'
 import { dashboardQuery, EMPTY_FILTERS } from '../queries'
 import { buildCategoryColors } from '../utils/colors'
+import { coveredBy, scopeText } from '../utils/expected'
 import { currentMonth } from '../utils/format'
 
 // Code that isn't needed for the first view loads on demand: the chart library, Markets,
@@ -54,7 +57,7 @@ const DETAILS = {
   category: { title: 'Spending by category', subtitle: 'Totals, averages and the largest expenses in each category' },
   monthly: { title: 'Monthly spending', subtitle: 'Every month in the current filters' },
   forecast: { title: 'Next month forecast', subtitle: 'What your recent months suggest you’ll spend' },
-  anomalies: { title: 'Unusual expenses', subtitle: 'Expenses much larger than usual for their category' },
+  anomalies: { title: 'Unusual expenses', subtitle: 'Unplanned spending well above your usual for that merchant or category' },
   savings: { title: 'Savings plan', subtitle: 'How much you could put aside next month' },
   persona: { title: 'Your spending persona', subtitle: 'The spending pattern closest to yours' },
 }
@@ -215,6 +218,46 @@ export default function DashboardPage() {
     return result
   }
 
+  // "This is expected": hide the covered unusual expenses at once, then save. On failure
+  // the list comes back; on success an Undo toast offers to reverse exactly that change.
+  const [toast, setToast] = useState(null)
+  const dismissToast = useCallback(() => setToast(null), [])
+
+  async function handleUnexpected(expense, scope = 'all') {
+    if (
+      scope === 'all' &&
+      expense.expected_scope !== 'this' &&
+      !window.confirm(`This removes the rule “${scopeText(expense.expected_scope, expense)}”. Continue?`)
+    ) {
+      return
+    }
+    try {
+      await api.unmarkExpected(token, expense.id, scope)
+      reload()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleExpected(expense, scope, label) {
+    const before = queryClient.getQueryData(['anomalies'])
+    await queryClient.cancelQueries({ queryKey: ['anomalies'] })
+    queryClient.setQueryData(['anomalies'], (items) =>
+      items?.filter((item) => !coveredBy(expense, scope, item.expense)),
+    )
+    try {
+      await api.markExpected(token, expense.id, scope, label)
+      setToast({
+        message: scope === 'this' ? 'Marked as expected.' : `${scopeText(scope, expense)}: marked as expected.`,
+        action: { label: 'Undo', run: () => handleUnexpected(expense, scope) },
+      })
+      reload()
+    } catch (err) {
+      queryClient.setQueryData(['anomalies'], before)
+      setError(err.message)
+    }
+  }
+
   async function handleSaveIncome(income) {
     setUser(await api.updateMe(token, { monthly_income: income }))
     reload()
@@ -344,7 +387,11 @@ export default function DashboardPage() {
                 <MonthlyLineChart data={data.monthly} onExpand={() => setDetail('monthly')} />
               </Suspense>
               <ForecastCard forecast={data.forecast} onExpand={() => setDetail('forecast')} />
-              <AnomaliesCard anomalies={anomalies.data ?? []} onExpand={() => setDetail('anomalies')} />
+              <AnomaliesCard
+                anomalies={anomalies.data ?? []}
+                onExpand={() => setDetail('anomalies')}
+                onExpected={handleExpected}
+              />
               <PersonaCard persona={persona.data ?? null} onExpand={() => setDetail('persona')} />
               <NetWorthCard portfolio={portfolio.data ?? null} onOpen={() => showTab('markets')} />
             </div>
@@ -387,6 +434,8 @@ export default function DashboardPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
                 onDelete={handleDelete}
+                onExpected={handleExpected}
+                onUnexpected={handleUnexpected}
               />
             )}
           </>
@@ -402,6 +451,7 @@ export default function DashboardPage() {
             onDelete={handleDeleteBudget}
           />
         )}
+        {tab === 'budgets' && <ExpectedSettings token={token} categories={data.categories} />}
 
         {tab === 'markets' && (
           <Suspense fallback={panelFallback}>
@@ -447,13 +497,14 @@ export default function DashboardPage() {
         )}
         {detail === 'monthly' && <MonthlyDetail monthly={data.monthly} />}
         {detail === 'forecast' && <ForecastDetail forecast={data.forecast} />}
-        {detail === 'anomalies' && <AnomaliesDetail anomalies={anomalies.data ?? []} />}
+        {detail === 'anomalies' && <AnomaliesDetail anomalies={anomalies.data ?? []} onExpected={handleExpected} />}
         {detail === 'persona' && <PersonaDetail persona={persona.data ?? null} />}
         {detail === 'savings' && (
           <SavingsDetail plan={data.savings} onSaveIncome={handleSaveIncome} />
         )}
         </Suspense>
       </Modal>
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   )
 }

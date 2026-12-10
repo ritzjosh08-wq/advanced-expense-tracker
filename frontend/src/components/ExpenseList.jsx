@@ -1,7 +1,8 @@
 import CategoryBadge from './CategoryBadge'
+import ExpectedMenu, { ExpectedTag } from './ExpectedMenu'
 import { formatDate, formatMoney, getDisplayCurrency } from '../utils/format'
 
-export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete }) {
+export default function ExpenseList({ expenses, filtered = false, onEdit, onDelete, onExpected, onUnexpected }) {
   if (expenses.length === 0) {
     return (
       <div className="glass rounded-2xl p-8 text-center text-fg-subtle">
@@ -29,7 +30,14 @@ export default function ExpenseList({ expenses, filtered = false, onEdit, onDele
               <td className="px-5 py-3">
                 <CategoryBadge name={expense.category.name} className="text-sm" />
               </td>
-              <td className="px-5 py-3 text-fg-muted">{expense.note}</td>
+              <td className="px-5 py-3 text-fg-muted">
+                {expense.note}
+                {expense.expected && (
+                  <span className={expense.note ? 'mt-1 block' : 'block'}>
+                    <ExpectedTag expense={expense} />
+                  </span>
+                )}
+              </td>
               <td className="px-5 py-3 text-right font-medium text-fg">
                 {formatMoney(expense.amount)}
                 {expense.currency !== getDisplayCurrency() && (
@@ -39,6 +47,20 @@ export default function ExpenseList({ expenses, filtered = false, onEdit, onDele
                 )}
               </td>
               <td className="px-5 py-3 text-right whitespace-nowrap">
+                {onExpected &&
+                  (expense.expected ? (
+                    <button
+                      type="button"
+                      onClick={() => onUnexpected(expense)}
+                      className="mr-3 text-fg-muted hover:text-fg"
+                    >
+                      Remove expected
+                    </button>
+                  ) : (
+                    <span className="mr-2 inline-block align-middle">
+                      <ExpectedMenu expense={expense} onMark={onExpected} compact />
+                    </span>
+                  ))}
                 <button
                   type="button"
                   onClick={() => onEdit(expense)}

@@ -143,6 +143,15 @@ export const api = {
 
   getSavings: (token) => request('/ml/savings', { token }),
 
+  // "This is expected": scope is 'this', 'merchant' or 'category' ('all' to undo everything).
+  markExpected: (token, id, scope, label) =>
+    request(`/expenses/${id}/expected`, { method: 'POST', token, body: { scope, label: label || null } }),
+  unmarkExpected: (token, id, scope = 'all') =>
+    request(withQuery(`/expenses/${id}/expected`, { scope }), { method: 'DELETE', token }),
+  getExpectedRules: (token) => request('/insights/expected-rules', { token }),
+  updateExpectedRules: (token, changes) =>
+    request('/insights/expected-rules', { method: 'PUT', token, body: changes }),
+
   getPersona: (token) => request('/ml/persona', { token }),
 
   assistantStatus: () => request('/assistant/status'),

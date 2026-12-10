@@ -1,4 +1,5 @@
 import CategoryIconPicker from '../CategoryIconPicker'
+import ExpectedMenu from '../ExpectedMenu'
 import { useState } from 'react'
 import { buildSlices, fillMonths } from '../../utils/chartData'
 import { formatDate, formatMoney, formatMonth } from '../../utils/format'
@@ -301,11 +302,11 @@ function BacktestTable({ backtest }) {
 
 // ---------- Unusual expenses ----------
 
-export function AnomaliesDetail({ anomalies }) {
+export function AnomaliesDetail({ anomalies, onExpected }) {
   return (
     <div className="space-y-6">
       {anomalies.length === 0 ? (
-        <p className="text-fg-subtle">Nothing unusual right now.</p>
+        <p className="text-fg-subtle">Nothing unusual right now. Rent, bills and other expected items are left out.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -318,6 +319,7 @@ export function AnomaliesDetail({ anomalies }) {
                 <th className={`${th} text-right`}>Usually</th>
                 <th className={`${th} text-right`}>Times usual</th>
                 <th className={`${th} text-right`}>Amount</th>
+                {onExpected && <th className={th}><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -336,6 +338,11 @@ export function AnomaliesDetail({ anomalies }) {
                   <td className={`${td} text-right text-fg-muted tabular-nums`}>{formatMoney(item.typical)}</td>
                   <td className={`${td} text-right font-medium text-warning tabular-nums`}>{item.ratio}×</td>
                   <td className={`${td} text-right font-medium text-fg tabular-nums`}>{formatMoney(item.expense.amount)}</td>
+                  {onExpected && (
+                    <td className={`${td} text-right whitespace-nowrap`}>
+                      <ExpectedMenu expense={item.expense} onMark={onExpected} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
